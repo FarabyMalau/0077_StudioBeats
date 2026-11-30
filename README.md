@@ -18,23 +18,26 @@
 
 Berikut adalah linimasa pengembangan aplikasi mobile StudioBeats yang direkonstruksi secara riil berdasarkan riwayat git commit:
 
-### 📅 Week 9
+### 📅 Week 9 (30 November 2026)
 * **Inisialisasi & Pondasi Arsitektur MVVM** ( `846610c` , `52d1966` ): Initial commit proyek Jetpack Compose, konfigurasi izin jaringan (`AndroidManifest.xml`), registrasi library (`Navigation Compose`, `Retrofit`, `DataStore`, `Coil`), serta pembuatan struktur paket MVVM (`data`, `viewmodel`, `navigation`, `ui`).
 
 ### 📅 Week 10
 * **Sistem Autentikasi & Penyimpanan Token Lokal** *(Planned)*: Pembuatan `TokenManager` berbasis Jetpack DataStore, konfigurasi `RetrofitClient`, serta tampilan `LoginScreen` dan `RegisterScreen`.
 
-### 📅 Week 11
+### 📅 Week 11 
 * **Navigasi Role-Based & Modul CRUDS Master Data** *(Planned)*: Implementasi `AppNavigation` dengan Navigator Compose, tampilan katalog dan pencarian alat musik serta studio, dan form tambah/edit khusus Admin.
 
-### 📅 Week 12
+### 📅 Week 12 
 * **Modul CRUDS Transaksi Sewa Alat & Booking Studio** *(Planned)*: Pembuatan halaman detail, form pemesanan dengan kalkulasi harga otomatis, riwayat transaksi Customer, serta kelola status pesanan Admin.
 
-### 📅 Week 13
+### 📅 Week 13 
 * **Integrasi Penuh Retrofit & Auto-Refresh Token** *(Planned)*: Penambahan OkHttp Interceptor/Authenticator untuk pembaruan Access Token otomatis dan penanganan state Loading/Error pada ViewModel.
 
-### 📅 Week 14
+### 📅 Week 14 
 * **Manajemen Profil & Local File Storage** *(Planned)*: Implementasi pemilihan foto profil dari galeri, penyimpanan salinan gambar ke *Internal Storage* (`filesDir`), dan pembacaan ulang gambar lokal.
 
-### 📅 Week 15 – Week 16
-* **Validasi Form, Pengujian End-to-End & Finalisasi** *(Planned)*: Penambahan dialog konfirmasi hapus/batal, pengujian menyeluruh di emulator, audit kesesuaian dokumen SRS, dan finalisasi README.
+### 📅 Week 15 
+* **Validasi Form & Dialog Konfirmasi** *(Planned)*: Penambahan validasi input lengkap serta dialog konfirmasi sebelum penghapusan data atau pembatalan pesanan.
+
+### 📅 Week 16 
+* **Pengujian End-to-End, Audit SRS & Finalisasi** *(Planned)*: Pengujian menyeluruh di emulator, pengecekan kesesuaian terhadap dokumen SRS, dan finalisasi `README.md`.
