@@ -3,6 +3,7 @@ package com.studiobeats.app.ui.screen.customer
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
@@ -29,10 +30,16 @@ fun CustomerMainScreen(
 ) {
     var selectedNav by remember { mutableIntStateOf(0) }
     var searchQuery by remember { mutableStateOf("") }
+    var selectedCategoryId by remember { mutableStateOf<Int?>(null) }
     var selectedInstrument by remember { mutableStateOf<InstrumentDto?>(null) }
     var selectedStudio by remember { mutableStateOf<StudioDto?>(null) }
 
     val state = viewModel.uiState
+
+    val filteredInstruments = remember(state.instruments, selectedCategoryId) {
+        if (selectedCategoryId == null) state.instruments
+        else state.instruments.filter { it.category_id == selectedCategoryId }
+    }
 
     LaunchedEffect(Unit) {
         viewModel.loadAllMasterData()
@@ -57,13 +64,22 @@ fun CustomerMainScreen(
             NavigationBar {
                 NavigationBarItem(
                     selected = selectedNav == 0,
-                    onClick = { selectedNav = 0; searchQuery = ""; viewModel.loadInstruments() },
+                    onClick = {
+                        selectedNav = 0
+                        searchQuery = ""
+                        selectedCategoryId = null
+                        viewModel.loadInstruments()
+                    },
                     icon = { Icon(Icons.Default.Home, contentDescription = null) },
                     label = { Text("Alat Musik") }
                 )
                 NavigationBarItem(
                     selected = selectedNav == 1,
-                    onClick = { selectedNav = 1; searchQuery = ""; viewModel.loadStudios() },
+                    onClick = {
+                        selectedNav = 1
+                        searchQuery = ""
+                        viewModel.loadStudios()
+                    },
                     icon = { Icon(Icons.Default.Info, contentDescription = null) },
                     label = { Text("Studio") }
                 )
@@ -88,13 +104,43 @@ fun CustomerMainScreen(
                         searchQuery = q
                         if (selectedNav == 0) viewModel.loadInstruments(q) else viewModel.loadStudios(q)
                     },
-                    label = { Text(if (selectedNav == 0) "Cari alat musik..." else "Cari studio musik...") },
+                    label = {
+                        Text(
+                            if (selectedNav == 0) "Cari nama alat, jenis (gitar, drum), atau kategori..."
+                            else "Cari nama studio atau fasilitas..."
+                        )
+                    },
                     leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(12.dp)
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
                 )
+            }
+
+            if (selectedNav == 0 && state.categories.isNotEmpty()) {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(bottom = 8.dp)
+                ) {
+                    item {
+                        FilterChip(
+                            selected = selectedCategoryId == null,
+                            onClick = { selectedCategoryId = null },
+                            label = { Text("Semua") }
+                        )
+                    }
+                    items(state.categories) { cat ->
+                        FilterChip(
+                            selected = selectedCategoryId == cat.id,
+                            onClick = {
+                                selectedCategoryId = if (selectedCategoryId == cat.id) null else cat.id
+                            },
+                            label = { Text(cat.name) }
+                        )
+                    }
+                }
             }
 
             if (state.isLoading) {
@@ -102,53 +148,84 @@ fun CustomerMainScreen(
             }
 
             when (selectedNav) {
-                0 -> LazyColumn(
-                    contentPadding = PaddingValues(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items(state.instruments) { inst ->
-                        Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { selectedInstrument = inst }
+                0 -> {
+                    if (filteredInstruments.isEmpty() && !state.isLoading) {
+                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Text("Alat musik tidak ditemukan.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    } else {
+                        LazyColumn(
+                            contentPadding = PaddingValues(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Column(modifier = Modifier.padding(16.dp)) {
-                                Text(inst.name, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
-                                Text("Kategori: ${inst.category_name ?: "-"}", style = MaterialTheme.typography.bodySmall)
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween
+                            items(filteredInstruments) { inst ->
+                                val (parsedType, _) = parseInstrumentDescription(inst.description)
+                                Card(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { selectedInstrument = inst }
                                 ) {
-                                    Text("Rp ${inst.price_per_day} / hari", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
-                                    Text("Stok: ${inst.stock}", style = MaterialTheme.typography.bodySmall)
+                                    Column(modifier = Modifier.padding(16.dp)) {
+                                        Text(inst.name, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                                        Text(
+                                            text = buildString {
+                                                append("Kategori: ${inst.category_name ?: "-"}")
+                                                if (parsedType != null) append(" • Jenis: $parsedType")
+                                            },
+                                            style = MaterialTheme.typography.bodySmall
+                                        )
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Text(
+                                                text = "Rp ${inst.price_per_day} / hari",
+                                                color = MaterialTheme.colorScheme.primary,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                            Text(
+                                                text = if (inst.stock > 0) "Stok: ${inst.stock}" else "Stok Habis",
+                                                color = if (inst.stock > 0) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
+                                                style = MaterialTheme.typography.bodySmall
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
                 }
-                1 -> LazyColumn(
-                    contentPadding = PaddingValues(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items(state.studios) { studio ->
-                        Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { selectedStudio = studio }
+                1 -> {
+                    if (state.studios.isEmpty() && !state.isLoading) {
+                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Text("Studio musik tidak ditemukan.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    } else {
+                        LazyColumn(
+                            contentPadding = PaddingValues(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Column(modifier = Modifier.padding(16.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween
+                            items(state.studios) { studio ->
+                                Card(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { selectedStudio = studio }
                                 ) {
-                                    Text(studio.name, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
-                                    Badge { Text(studio.status) }
+                                    Column(modifier = Modifier.padding(16.dp)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Text(studio.name, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                                            Badge { Text(studio.status) }
+                                        }
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        Text("Fasilitas: ${studio.facilities ?: "-"}", style = MaterialTheme.typography.bodySmall)
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        Text("Rp ${studio.price_per_hour} / jam", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+                                    }
                                 }
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Text("Fasilitas: ${studio.facilities ?: "-"}", style = MaterialTheme.typography.bodySmall)
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Text("Rp ${studio.price_per_hour} / jam", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }
@@ -174,17 +251,20 @@ fun CustomerMainScreen(
         }
     }
 
-    // Dialog Detail Alat Musik
     selectedInstrument?.let { inst ->
+        val (parsedType, cleanNote) = parseInstrumentDescription(inst.description)
         AlertDialog(
             onDismissRequest = { selectedInstrument = null },
             title = { Text(inst.name) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Kategori: ${inst.category_name ?: "-"}")
+                    if (parsedType != null) {
+                        Text("Jenis Perangkat: $parsedType")
+                    }
                     Text("Tarif Sewa: Rp ${inst.price_per_day} / hari")
                     Text("Ketersediaan Stok: ${inst.stock} unit")
-                    Text("Spesifikasi: ${inst.description ?: "Tidak ada keterangan tambahan."}")
+                    Text("Spesifikasi: ${cleanNote ?: "Tidak ada keterangan tambahan."}")
                 }
             },
             confirmButton = {
@@ -193,7 +273,6 @@ fun CustomerMainScreen(
         )
     }
 
-    // Dialog Detail Studio
     selectedStudio?.let { studio ->
         AlertDialog(
             onDismissRequest = { selectedStudio = null },
@@ -209,5 +288,16 @@ fun CustomerMainScreen(
                 TextButton(onClick = { selectedStudio = null }) { Text("Tutup") }
             }
         )
+    }
+}
+
+private fun parseInstrumentDescription(raw: String?): Pair<String?, String?> {
+    if (raw.isNullOrBlank()) return null to null
+    return if (raw.startsWith("[Jenis: ") && raw.contains("]")) {
+        val type = raw.substringAfter("[Jenis: ").substringBefore("]").trim()
+        val note = raw.substringAfter("]").trim().ifBlank { null }
+        type to note
+    } else {
+        null to raw
     }
 }
