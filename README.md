@@ -21,11 +21,11 @@ Berikut adalah linimasa pengembangan aplikasi mobile StudioBeats yang direkonstr
 ### 📅 Week 9 (30 November 2026)
 - **Inisialisasi & Pondasi Arsitektur MVVM** ( `846610c` , `52d1966` ): Initial commit proyek Jetpack Compose, konfigurasi izin jaringan (`AndroidManifest.xml`), registrasi library (`Navigation Compose`, `Retrofit`, `DataStore`, `Coil`), serta pembuatan struktur paket MVVM (`data`, `viewmodel`, `navigation`, `ui`).
 
-### 📅 Week 10 (2 Desember 2026)
+### 📅 Week 10 (15 Desember 2026)
 - **Sistem Autentikasi & Penyimpanan Token Lokal** ( `65ccc95` , `75907a9` , `e33b856` ): Registrasi dependensi `Navigation Compose`, `Retrofit2`, `DataStore`, dan `Coil`, pembuatan `TokenManager` berbasis Jetpack DataStore, konfigurasi `RetrofitClient`, `AuthRepository`, `AuthViewModel`, serta tampilan `LoginScreen`, `RegisterScreen`, dan navigasi awal *Role-Based*.
 
-### 📅 Week 11
-- **Navigasi Role-Based & Modul CRUDS Master Data** *(Planned)*: Implementasi `AppNavigation` dengan Navigator Compose, tampilan katalog dan pencarian alat musik serta studio, dan form tambah/edit khusus Admin.
+### 📅 Week 11 (16 Desember 2026)
+- **Navigasi Role-Based & Modul CRUDS Master Data** ( `a05709b` , `3719799` ): Implementasi `MasterModels`, endpoint master data pada `ApiService`, `MasterRepository`, `MasterViewModel` dengan 6 kategori standar beserta pemetaan jenis/merek alat dan validasi numerik ketat, `AdminDashboardScreen` (CRUDS Kategori, Alat Musik, dan Studio), `CustomerMainScreen` (katalog, pencarian multi-kriteria, *FilterChip* kategori, dan dialog detail), serta integrasi penuh pada `AppNavigation`.
 
 ### 📅 Week 12
 - **Modul CRUDS Transaksi Sewa Alat & Booking Studio** *(Planned)*: Pembuatan halaman detail, form pemesanan dengan kalkulasi harga otomatis, riwayat transaksi Customer, serta kelola status pesanan Admin.
