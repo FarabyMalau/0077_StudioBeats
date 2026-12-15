@@ -1,24 +1,12 @@
 package com.studiobeats.app.navigation
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -26,20 +14,31 @@ import androidx.navigation.compose.rememberNavController
 import com.studiobeats.app.data.local.TokenManager
 import com.studiobeats.app.data.remote.RetrofitClient
 import com.studiobeats.app.data.repository.AuthRepository
+import com.studiobeats.app.data.repository.MasterRepository
+import com.studiobeats.app.ui.screen.admin.AdminDashboardScreen
 import com.studiobeats.app.ui.screen.auth.LoginScreen
 import com.studiobeats.app.ui.screen.auth.RegisterScreen
+import com.studiobeats.app.ui.screen.customer.CustomerMainScreen
 import com.studiobeats.app.viewmodel.AuthViewModel
 import com.studiobeats.app.viewmodel.AuthViewModelFactory
+import com.studiobeats.app.viewmodel.MasterViewModel
+import com.studiobeats.app.viewmodel.MasterViewModelFactory
 
 @Composable
 fun AppNavigation() {
     val context = LocalContext.current
     val navController = rememberNavController()
     val tokenManager = remember { TokenManager(context) }
+
     val authRepository = remember { AuthRepository(RetrofitClient.apiService, tokenManager) }
     val authViewModel: AuthViewModel = viewModel(factory = AuthViewModelFactory(authRepository))
 
+    val masterRepository = remember { MasterRepository(RetrofitClient.apiService, tokenManager) }
+    val masterViewModel: MasterViewModel = viewModel(factory = MasterViewModelFactory(masterRepository))
+
     val savedRole by tokenManager.userRole.collectAsState(initial = "LOADING")
+    val savedName by tokenManager.userName.collectAsState(initial = "Customer")
+    val savedEmail by tokenManager.userEmail.collectAsState(initial = "")
 
     if (savedRole == "LOADING") {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -75,8 +74,8 @@ fun AppNavigation() {
             )
         }
         composable("admin_home") {
-            RolePlaceholderHome(
-                title = "Dashboard Admin StudioBeats",
+            AdminDashboardScreen(
+                viewModel = masterViewModel,
                 onLogout = {
                     authViewModel.logout {
                         navController.navigate("login") {
@@ -87,8 +86,10 @@ fun AppNavigation() {
             )
         }
         composable("customer_home") {
-            RolePlaceholderHome(
-                title = "Beranda Customer StudioBeats",
+            CustomerMainScreen(
+                viewModel = masterViewModel,
+                userName = savedName ?: "Customer",
+                userEmail = savedEmail ?: "",
                 onLogout = {
                     authViewModel.logout {
                         navController.navigate("login") {
@@ -97,23 +98,6 @@ fun AppNavigation() {
                     }
                 }
             )
-        }
-    }
-}
-
-@Composable
-private fun RolePlaceholderHome(title: String, onLogout: () -> Unit) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(24.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Text(text = title, style = MaterialTheme.typography.headlineSmall)
-        Spacer(modifier = Modifier.height(16.dp))
-        Button(onClick = onLogout) {
-            Text("Logout")
         }
     }
 }
