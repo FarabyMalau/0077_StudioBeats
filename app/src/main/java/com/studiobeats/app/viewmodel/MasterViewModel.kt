@@ -32,62 +32,94 @@ data class MasterUiState(
 class MasterViewModel(private val repository: MasterRepository) : ViewModel() {
     companion object {
         val CATEGORY_SPECS: Map<String, CategorySpec> = linkedMapOf(
-            "Instrumen Musik" to CategorySpec(
-                description = "Drum Set & Perkusi, Gitar Elektrik, Gitar Akustik, Bass Elektrik, Keyboard & Synthesizer, Piano.",
+            "Drum & Perkusi" to CategorySpec(
+                description = "Drum Set, Cajon, Tamborin.",
                 subTypes = listOf(
-                    InstrumentSubTypeSpec("Drum Set & Perkusi", listOf("Pearl Export Series", "Tama Imperialstar", "Yamaha Stage Custom")),
-                    InstrumentSubTypeSpec("Gitar Elektrik", listOf("Fender Stratocaster Player", "Gibson Les Paul Studio", "Ibanez RG550")),
-                    InstrumentSubTypeSpec("Gitar Akustik", listOf("Yamaha FG800", "Taylor 214ce", "Cort AD810")),
-                    InstrumentSubTypeSpec("Bass Elektrik", listOf("Fender Precision Bass", "Ibanez SR300E", "Yamaha TRBX304")),
-                    InstrumentSubTypeSpec("Keyboard & Synthesizer", listOf("Roland JUNO-DS61", "Korg Kross 2", "Yamaha MX61")),
-                    InstrumentSubTypeSpec("Piano", listOf("Yamaha P-125 Digital Piano", "Roland FP-30X", "Kawai ES110"))
+                    InstrumentSubTypeSpec(
+                        typeName = "Drum Set",
+                        recommendedBrands = listOf("Pearl Export Series EXX725S", "Tama Imperialstar IE52KH6W", "Yamaha Stage Custom Birch")
+                    ),
+                    InstrumentSubTypeSpec(
+                        typeName = "Cajon",
+                        recommendedBrands = listOf("Meinl Headliner Snare Cajon", "Schlagwerk CP404 2inOne", "Pearl Primero Box Cajon")
+                    ),
+                    InstrumentSubTypeSpec(
+                        typeName = "Tamborin",
+                        recommendedBrands = listOf("LP (Latin Percussion) Cyclops Tambourine", "Meinl Headliner ABS Tambourine", "Remo Radiant Tambourine")
+                    )
                 )
             ),
-            "Amplifier & Efek" to CategorySpec(
-                description = "Guitar Amplifier, Bass Amplifier, Effect Pedal, Multi-Effects Processor, DI Box (Direct Injection Box).",
+            "Gitar" to CategorySpec(
+                description = "Gitar Elektrik, Gitar Akustik, Ukulele.",
                 subTypes = listOf(
-                    InstrumentSubTypeSpec("Guitar Amplifier", listOf("Marshall JCM900", "Fender Twin Reverb", "Boss Katana-100")),
-                    InstrumentSubTypeSpec("Bass Amplifier", listOf("Ampeg BA-115", "Fender Rumble 100", "Hartke HD75")),
-                    InstrumentSubTypeSpec("Effect Pedal", listOf("Boss DS-1 Distortion", "Ibanez TS9 Tube Screamer", "Dunlop Cry Baby Wah")),
-                    InstrumentSubTypeSpec("Multi-Effects Processor", listOf("Line 6 Helix LT", "Boss GT-1000", "Zoom G5n")),
-                    InstrumentSubTypeSpec("DI Box (Direct Injection Box)", listOf("Radial J48 Active DI", "Behringer Ultra-DI DI100", "Countryman Type 85"))
+                    InstrumentSubTypeSpec(
+                        typeName = "Gitar Elektrik",
+                        recommendedBrands = listOf("Fender Stratocaster Player", "Gibson Les Paul Studio", "Ibanez RG550")
+                    ),
+                    InstrumentSubTypeSpec(
+                        typeName = "Gitar Akustik",
+                        recommendedBrands = listOf("Yamaha FG800 Acoustic", "Taylor 214ce", "Cort AD810")
+                    ),
+                    InstrumentSubTypeSpec(
+                        typeName = "Ukulele",
+                        recommendedBrands = listOf("Kala KA-15S Soprano Ukulele", "Mahalo Kahiko Series", "Fender Venice Soprano")
+                    )
                 )
             ),
-            "Mikrofon & Aksesori" to CategorySpec(
-                description = "Mikrofon Vokal, Mikrofon Instrumen, Microphone Stand, Pop Filter, Kabel Mikrofon.",
+            "Bass" to CategorySpec(
+                description = "Bass Elektrik.",
                 subTypes = listOf(
-                    InstrumentSubTypeSpec("Mikrofon Vokal", listOf("Shure SM58", "Sennheiser e835", "Neumann KMS 105")),
-                    InstrumentSubTypeSpec("Mikrofon Instrumen", listOf("Shure SM57", "Sennheiser MD 421-II", "AKG D112")),
-                    InstrumentSubTypeSpec("Microphone Stand", listOf("Konig & Meyer 210/9 Boom Stand", "Hercules MS533B Stand")),
-                    InstrumentSubTypeSpec("Pop Filter", listOf("Stedman Proscreen XL", "Samson PS01 Pop Filter")),
-                    InstrumentSubTypeSpec("Kabel Mikrofon", listOf("Mogami Gold Studio XLR", "Canare L-4E6S XLR"))
+                    InstrumentSubTypeSpec(
+                        typeName = "Bass Elektrik",
+                        recommendedBrands = listOf("Ibanez SR300E Electric Bass", "Fender Precision Bass Player", "Yamaha TRBX304")
+                    )
                 )
             ),
-            "Audio & Mixing" to CategorySpec(
-                description = "Audio Mixer, Audio Interface, Digital Mixer, Signal Processor.",
+            "Keyboard & Piano" to CategorySpec(
+                description = "Keyboard, Piano, Synthesizer.",
                 subTypes = listOf(
-                    InstrumentSubTypeSpec("Audio Mixer", listOf("Mackie ProFX12v3", "Yamaha MG10XU", "Allen & Heath ZED-10")),
-                    InstrumentSubTypeSpec("Audio Interface", listOf("Focusrite Scarlett 2i2", "Universal Audio Volt 2", "Steinberg UR22C")),
-                    InstrumentSubTypeSpec("Digital Mixer", listOf("Behringer X32 Compact", "Allen & Heath SQ-5", "Yamaha TF1")),
-                    InstrumentSubTypeSpec("Signal Processor", listOf("dbx 266xs Compressor/Gate", "Lexicon MX200 Reverb"))
+                    InstrumentSubTypeSpec(
+                        typeName = "Keyboard",
+                        recommendedBrands = listOf("Yamaha PSR-SX700 Arranger", "Roland E-X50", "Korg Pa700")
+                    ),
+                    InstrumentSubTypeSpec(
+                        typeName = "Piano",
+                        recommendedBrands = listOf("Roland FP-30X Digital Piano", "Yamaha P-125 Digital Piano", "Kawai ES110")
+                    ),
+                    InstrumentSubTypeSpec(
+                        typeName = "Synthesizer",
+                        recommendedBrands = listOf("Roland JUNO-DS61 Synthesizer", "Korg Kross 2-61", "Yamaha MX61")
+                    )
                 )
             ),
-            "Monitoring Audio" to CategorySpec(
-                description = "Studio Monitor Speaker, Headphone Monitoring, Headphone Amplifier.",
+            "Instrumen Gesek" to CategorySpec(
+                description = "Biola.",
                 subTypes = listOf(
-                    InstrumentSubTypeSpec("Studio Monitor Speaker", listOf("Yamaha HS8", "KRK Rokit 5 G4", "ADAM Audio T7V")),
-                    InstrumentSubTypeSpec("Headphone Monitoring", listOf("Audio-Technica ATH-M50x", "Beyerdynamic DT 770 Pro", "Sony MDR-7506")),
-                    InstrumentSubTypeSpec("Headphone Amplifier", listOf("Behringer Powerplay HA400", "PreSonus HP4"))
+                    InstrumentSubTypeSpec(
+                        typeName = "Biola",
+                        recommendedBrands = listOf("Yamaha V5SA Acoustic Violin 4/4", "Stentor Student II Violin", "Cremona SV-175")
+                    )
                 )
             ),
-            "Perangkat Rekaman & Produksi" to CategorySpec(
-                description = "Komputer / Laptop, DAW (Digital Audio Workstation), MIDI Controller, MIDI Keyboard, Perangkat Rekaman Digital.",
+            "Instrumen Tiup" to CategorySpec(
+                description = "Seruling, Saxophone, Terompet, Harmonika.",
                 subTypes = listOf(
-                    InstrumentSubTypeSpec("Komputer / Laptop", listOf("Apple MacBook Pro M3 Studio", "Studio PC Workstation i9")),
-                    InstrumentSubTypeSpec("DAW (Digital Audio Workstation)", listOf("Logic Pro / Ableton Live Suite", "Steinberg Cubase Pro")),
-                    InstrumentSubTypeSpec("MIDI Controller", listOf("Akai MPK Mini Mk3", "Novation Launchpad X", "NI Maschine Mk3")),
-                    InstrumentSubTypeSpec("MIDI Keyboard", listOf("Arturia KeyLab Essential 61", "M-Audio Oxygen Pro 49")),
-                    InstrumentSubTypeSpec("Perangkat Rekaman Digital", listOf("Zoom H6 Handy Recorder", "Tascam Portacapture X8"))
+                    InstrumentSubTypeSpec(
+                        typeName = "Seruling",
+                        recommendedBrands = listOf("Yamaha YFL-222 Standard Flute", "Pearl Quantz PF-505E", "Gemeinhardt 2SP")
+                    ),
+                    InstrumentSubTypeSpec(
+                        typeName = "Saxophone",
+                        recommendedBrands = listOf("Yamaha YAS-280 Alto Saxophone", "Selmer Paris Axos", "Jupiter JAS700Q")
+                    ),
+                    InstrumentSubTypeSpec(
+                        typeName = "Terompet",
+                        recommendedBrands = listOf("Yamaha YTR-2330 Standard Trumpet", "Bach TR300H2", "Jupiter JTR700")
+                    ),
+                    InstrumentSubTypeSpec(
+                        typeName = "Harmonika",
+                        recommendedBrands = listOf("Hohner Special 20 Diatonic (Key of C)", "Suzuki Manji M-20", "Lee Oskar Major Diatonic")
+                    )
                 )
             )
         )
@@ -118,7 +150,7 @@ class MasterViewModel(private val repository: MasterRepository) : ViewModel() {
 
     fun saveCategory(id: Int?, name: String, description: String?) {
         if (!CATEGORY_SPECS.containsKey(name)) {
-            uiState = uiState.copy(errorMessage = "Pilih salah satu dari 6 kategori standar.")
+            uiState = uiState.copy(errorMessage = "Pilih salah satu dari 6 kategori alat musik.")
             return
         }
         val isDuplicate = uiState.categories.any { it.name.equals(name, ignoreCase = true) && it.id != id }
