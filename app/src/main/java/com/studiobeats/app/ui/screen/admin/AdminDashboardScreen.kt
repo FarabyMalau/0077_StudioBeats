@@ -5,6 +5,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -16,22 +17,28 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.studiobeats.app.data.model.*
 import com.studiobeats.app.viewmodel.MasterViewModel
+import com.studiobeats.app.viewmodel.TransactionViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AdminDashboardScreen(
     viewModel: MasterViewModel,
+    transactionViewModel: TransactionViewModel,
     onLogout: () -> Unit
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
-    val tabs = listOf("Kategori", "Alat Musik", "Studio")
+    val tabs = listOf("Kategori", "Alat Musik", "Studio", "Sewa Alat", "Booking")
     var searchQuery by remember { mutableStateOf("") }
+
     val state = viewModel.uiState
+    val txState = transactionViewModel.uiState
+    val snackbarHostState = remember { SnackbarHostState() }
 
     var showCategoryDialog by remember { mutableStateOf(false) }
     var editingCategory by remember { mutableStateOf<CategoryDto?>(null) }
@@ -42,13 +49,43 @@ fun AdminDashboardScreen(
     var showStudioDialog by remember { mutableStateOf(false) }
     var editingStudio by remember { mutableStateOf<StudioDto?>(null) }
 
+    var editingRentalStatus by remember { mutableStateOf<RentalDto?>(null) }
+    var editingBookingStatus by remember { mutableStateOf<BookingDto?>(null) }
     var deleteConfirmTarget by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
 
     LaunchedEffect(Unit) {
         viewModel.loadAllMasterData()
+        transactionViewModel.loadRentals()
+        transactionViewModel.loadBookings()
+    }
+
+    LaunchedEffect(state.successMessage) {
+        state.successMessage?.let {
+            snackbarHostState.showSnackbar(it)
+            viewModel.clearMessages()
+        }
+    }
+    LaunchedEffect(state.errorMessage) {
+        state.errorMessage?.let {
+            snackbarHostState.showSnackbar(it)
+            viewModel.clearMessages()
+        }
+    }
+    LaunchedEffect(txState.successMessage) {
+        txState.successMessage?.let {
+            snackbarHostState.showSnackbar(it)
+            transactionViewModel.clearMessages()
+        }
+    }
+    LaunchedEffect(txState.errorMessage) {
+        txState.errorMessage?.let {
+            snackbarHostState.showSnackbar(it)
+            transactionViewModel.clearMessages()
+        }
     }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = { Text("Admin StudioBeats", fontWeight = FontWeight.Bold) },
@@ -60,15 +97,17 @@ fun AdminDashboardScreen(
             )
         },
         floatingActionButton = {
-            FloatingActionButton(onClick = {
-                viewModel.clearMessages()
-                when (selectedTab) {
-                    0 -> { editingCategory = null; showCategoryDialog = true }
-                    1 -> { editingInstrument = null; showInstrumentDialog = true }
-                    2 -> { editingStudio = null; showStudioDialog = true }
+            if (selectedTab in 0..2) {
+                FloatingActionButton(onClick = {
+                    viewModel.clearMessages()
+                    when (selectedTab) {
+                        0 -> { editingCategory = null; showCategoryDialog = true }
+                        1 -> { editingInstrument = null; showInstrumentDialog = true }
+                        2 -> { editingStudio = null; showStudioDialog = true }
+                    }
+                }) {
+                    Icon(Icons.Default.Add, contentDescription = "Tambah Data")
                 }
-            }) {
-                Icon(Icons.Default.Add, contentDescription = "Tambah Data")
             }
         }
     ) { padding ->
@@ -77,7 +116,7 @@ fun AdminDashboardScreen(
                 .fillMaxSize()
                 .padding(padding)
         ) {
-            TabRow(selectedTabIndex = selectedTab) {
+            ScrollableTabRow(selectedTabIndex = selectedTab, edgePadding = 8.dp) {
                 tabs.forEachIndexed { index, title ->
                     Tab(
                         selected = selectedTab == index,
@@ -85,10 +124,13 @@ fun AdminDashboardScreen(
                             selectedTab = index
                             searchQuery = ""
                             viewModel.clearMessages()
+                            transactionViewModel.clearMessages()
                             when (index) {
                                 0 -> viewModel.loadCategories()
                                 1 -> viewModel.loadInstruments()
                                 2 -> viewModel.loadStudios()
+                                3 -> transactionViewModel.loadRentals()
+                                4 -> transactionViewModel.loadBookings()
                             }
                         },
                         text = { Text(title) }
@@ -104,12 +146,18 @@ fun AdminDashboardScreen(
                         0 -> viewModel.loadCategories(q)
                         1 -> viewModel.loadInstruments(q)
                         2 -> viewModel.loadStudios(q)
+                        3 -> transactionViewModel.loadRentals(q)
+                        4 -> transactionViewModel.loadBookings(q)
                     }
                 },
                 label = {
                     Text(
-                        if (selectedTab == 1) "Cari nama alat, jenis, atau kategori..."
-                        else "Cari ${tabs[selectedTab]}..."
+                        when (selectedTab) {
+                            1 -> "Cari nama alat, jenis, atau kategori..."
+                            3 -> "Cari customer, alat, tanggal (YYYY-MM-DD), atau status..."
+                            4 -> "Cari customer, studio, tanggal (YYYY-MM-DD), atau status..."
+                            else -> "Cari ${tabs[selectedTab]}..."
+                        }
                     )
                 },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
@@ -119,16 +167,7 @@ fun AdminDashboardScreen(
                     .padding(12.dp)
             )
 
-            state.errorMessage?.let {
-                Text(
-                    text = it,
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-                )
-            }
-
-            if (state.isLoading) {
+            if (state.isLoading || txState.isLoading) {
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             }
 
@@ -138,7 +177,7 @@ fun AdminDashboardScreen(
                 modifier = Modifier.fillMaxSize()
             ) {
                 when (selectedTab) {
-                    0 -> items(state.categories) { cat ->
+                    0 -> items(state.categories, key = { "cat_${it.id}" }) { cat ->
                         MasterItemCard(
                             title = cat.name,
                             subtitle = cat.description ?: "Tanpa deskripsi",
@@ -150,10 +189,10 @@ fun AdminDashboardScreen(
                             }
                         )
                     }
-                    1 -> items(state.instruments) { inst ->
+                    1 -> items(state.instruments, key = { "inst_${it.id}" }) { inst ->
                         MasterItemCard(
                             title = inst.name,
-                            subtitle = "Kategori: ${inst.category_name ?: "-"} | Rp ${inst.price_per_day}/hari | Stok: ${inst.stock}",
+                            subtitle = "Kategori: ${inst.category_name ?: "-"} | ${TransactionViewModel.formatRupiah(inst.price_per_day.toLong())}/hari | Stok: ${inst.stock}",
                             onEdit = { editingInstrument = inst; showInstrumentDialog = true },
                             onDelete = {
                                 deleteConfirmTarget = "alat '${inst.name}'" to {
@@ -162,10 +201,10 @@ fun AdminDashboardScreen(
                             }
                         )
                     }
-                    2 -> items(state.studios) { studio ->
+                    2 -> items(state.studios, key = { "studio_${it.id}" }) { studio ->
                         MasterItemCard(
                             title = "${studio.name} (${studio.status})",
-                            subtitle = "Rp ${studio.price_per_hour}/jam | Fasilitas: ${studio.facilities ?: "-"}",
+                            subtitle = "${TransactionViewModel.formatRupiah(studio.price_per_hour.toLong())}/jam | Fasilitas: ${studio.facilities ?: "-"}",
                             onEdit = { editingStudio = studio; showStudioDialog = true },
                             onDelete = {
                                 deleteConfirmTarget = "studio '${studio.name}'" to {
@@ -173,6 +212,78 @@ fun AdminDashboardScreen(
                                 }
                             }
                         )
+                    }
+                    3 -> {
+                        if (txState.rentals.isEmpty() && !txState.isLoading) {
+                            item(key = "empty_rentals") {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(32.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        "Belum ada transaksi penyewaan alat.",
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        } else {
+                            items(txState.rentals, key = { "rent_${it.id}" }) { rental ->
+                                TransactionAdminCard(
+                                    title = rental.instrument_name ?: "Alat #${rental.instrument_id}",
+                                    status = rental.status,
+                                    details = listOf(
+                                        "Penyewa: ${rental.customer_name ?: "User #${rental.user_id}"}",
+                                        "Tanggal Mulai: ${rental.rental_date} | Durasi: ${rental.duration_days} hari",
+                                        "Total: ${TransactionViewModel.formatRupiah(rental.total_price)}"
+                                    ),
+                                    onEditStatus = { editingRentalStatus = rental },
+                                    onDelete = {
+                                        deleteConfirmTarget = "transaksi sewa #${rental.id} (${rental.instrument_name ?: "-"})" to {
+                                            transactionViewModel.deleteRental(rental.id) {
+                                                viewModel.loadInstruments()
+                                            }
+                                        }
+                                    }
+                                )
+                            }
+                        }
+                    }
+                    4 -> {
+                        if (txState.bookings.isEmpty() && !txState.isLoading) {
+                            item(key = "empty_bookings") {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(32.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        "Belum ada transaksi booking studio.",
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        } else {
+                            items(txState.bookings, key = { "book_${it.id}" }) { booking ->
+                                TransactionAdminCard(
+                                    title = booking.studio_name ?: "Studio #${booking.studio_id}",
+                                    status = booking.status,
+                                    details = listOf(
+                                        "Pemesan: ${booking.customer_name ?: "User #${booking.user_id}"}",
+                                        "Jadwal: ${booking.booking_date} | ${booking.start_time} - ${booking.end_time} (${booking.duration_hours} jam)",
+                                        "Total: ${TransactionViewModel.formatRupiah(booking.total_price)}"
+                                    ),
+                                    onEditStatus = { editingBookingStatus = booking },
+                                    onDelete = {
+                                        deleteConfirmTarget = "booking #${booking.id} (${booking.studio_name ?: "-"})" to {
+                                            transactionViewModel.deleteBooking(booking.id)
+                                        }
+                                    }
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -191,6 +302,32 @@ fun AdminDashboardScreen(
             },
             dismissButton = {
                 TextButton(onClick = { deleteConfirmTarget = null }) { Text("Batal") }
+            }
+        )
+    }
+
+    editingRentalStatus?.let { rental ->
+        StatusUpdateDialog(
+            title = "Ubah Status Sewa #${rental.id}",
+            currentStatus = rental.status,
+            onDismiss = { editingRentalStatus = null },
+            onSave = { newStatus ->
+                transactionViewModel.updateRentalStatus(rental.id, newStatus) {
+                    viewModel.loadInstruments()
+                }
+                editingRentalStatus = null
+            }
+        )
+    }
+
+    editingBookingStatus?.let { booking ->
+        StatusUpdateDialog(
+            title = "Ubah Status Booking #${booking.id}",
+            currentStatus = booking.status,
+            onDismiss = { editingBookingStatus = null },
+            onSave = { newStatus ->
+                transactionViewModel.updateBookingStatus(booking.id, newStatus)
+                editingBookingStatus = null
             }
         )
     }
@@ -229,6 +366,152 @@ fun AdminDashboardScreen(
             }
         )
     }
+}
+
+@Composable
+private fun TransactionAdminCard(
+    title: String,
+    status: String,
+    details: List<String>,
+    onEditStatus: () -> Unit,
+    onDelete: () -> Unit
+) {
+    val canEditStatus = TransactionViewModel.allowedNextStatuses(status).isNotEmpty()
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = title,
+                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.weight(1f)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                AdminStatusBadge(status = status)
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            details.forEach { line ->
+                Text(line, style = MaterialTheme.typography.bodySmall)
+            }
+            Spacer(modifier = Modifier.height(4.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (canEditStatus) {
+                    TextButton(onClick = onEditStatus) {
+                        Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Ubah Status")
+                    }
+                } else {
+                    Text(
+                        text = "Status terkunci",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(end = 8.dp)
+                    )
+                }
+                TextButton(onClick = onDelete) {
+                    Icon(
+                        Icons.Default.Delete,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Hapus", color = MaterialTheme.colorScheme.error)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AdminStatusBadge(status: String) {
+    val bgColor = when (status) {
+        "Pending" -> Color(0xFFD97706)
+        "Dikonfirmasi" -> Color(0xFF2563EB)
+        "Selesai" -> Color(0xFF16A34A)
+        "Dibatalkan" -> Color(0xFFDC2626)
+        else -> Color.Gray
+    }
+    Surface(color = bgColor, shape = RoundedCornerShape(6.dp)) {
+        Text(
+            text = status,
+            color = Color.White,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun StatusUpdateDialog(
+    title: String,
+    currentStatus: String,
+    onDismiss: () -> Unit,
+    onSave: (String) -> Unit
+) {
+    val nextOptions = remember(currentStatus) {
+        TransactionViewModel.allowedNextStatuses(currentStatus)
+    }
+    var selectedStatus by remember(currentStatus) {
+        mutableStateOf(nextOptions.firstOrNull() ?: currentStatus)
+    }
+    var expanded by remember { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Status saat ini: $currentStatus", style = MaterialTheme.typography.bodySmall)
+                if (nextOptions.isEmpty()) {
+                    Text(
+                        "Transaksi sudah berstatus akhir dan tidak dapat diubah lagi.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = !expanded }) {
+                        OutlinedTextField(
+                            value = selectedStatus,
+                            onValueChange = {},
+                            readOnly = true,
+                            label = { Text("Status Berikutnya") },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+                            modifier = Modifier.menuAnchor().fillMaxWidth()
+                        )
+                        ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                            nextOptions.forEach { opt ->
+                                DropdownMenuItem(
+                                    text = { Text(opt) },
+                                    onClick = { selectedStatus = opt; expanded = false }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = nextOptions.isNotEmpty() && selectedStatus != currentStatus,
+                onClick = { onSave(selectedStatus) }
+            ) { Text("Simpan Status") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Batal") }
+        }
+    )
 }
 
 @Composable
@@ -388,13 +671,12 @@ private fun InstrumentFormDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (initial == null) "Tambah Alat / Perangkat" else "Edit Alat / Perangkat") },
+        title = { Text(if (initial == null) "Tambah Alat Musik" else "Edit Alat Musik") },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                // 1. Pilih Kategori
                 ExposedDropdownMenuBox(expanded = catExpanded, onExpandedChange = { catExpanded = !catExpanded }) {
                     OutlinedTextField(
                         value = selectedCatName,
@@ -414,14 +696,13 @@ private fun InstrumentFormDialog(
                     }
                 }
 
-                // 2. Pilih Jenis Perangkat sesuai Kategori
                 if (availableSubTypes.isNotEmpty()) {
                     ExposedDropdownMenuBox(expanded = typeExpanded, onExpandedChange = { typeExpanded = !typeExpanded }) {
                         OutlinedTextField(
                             value = selectedSubType,
                             onValueChange = {},
                             readOnly = true,
-                            label = { Text("2. Jenis Perangkat (Sesuai Kategori)") },
+                            label = { Text("2. Jenis Alat (Sesuai Kategori)") },
                             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = typeExpanded) },
                             modifier = Modifier.menuAnchor().fillMaxWidth()
                         )
@@ -436,7 +717,6 @@ private fun InstrumentFormDialog(
                     }
                 }
 
-                // 3. Rekomendasi Merek sesuai Jenis Perangkat
                 if (recommendedBrands.isNotEmpty()) {
                     Text(
                         text = "Pilih cepat merek sesuai jenis:",
