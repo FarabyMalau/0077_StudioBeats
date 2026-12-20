@@ -1,16 +1,20 @@
 package com.studiobeats.app.data.remote
 
 import com.studiobeats.app.data.model.*
+import retrofit2.Call
 import retrofit2.Response
 import retrofit2.http.*
 
 interface ApiService {
-    // --- Auth (Week 10) ---
+    // --- Auth (Week 10 & Week 13) ---
     @POST("api/auth/register")
     suspend fun register(@Body request: RegisterRequest): Response<AuthResponse<UserDto>>
 
     @POST("api/auth/login")
     suspend fun login(@Body request: LoginRequest): Response<AuthResponse<LoginData>>
+
+    @POST("api/auth/refresh")
+    fun refreshTokenSync(@Body request: RefreshTokenRequest): Call<AuthResponse<RefreshTokenData>>
 
     // --- Categories (CRUDS 1) ---
     @GET("api/categories")
