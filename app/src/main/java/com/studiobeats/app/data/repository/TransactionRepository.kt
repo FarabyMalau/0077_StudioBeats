@@ -3,9 +3,9 @@ package com.studiobeats.app.data.repository
 import com.studiobeats.app.data.local.TokenManager
 import com.studiobeats.app.data.model.*
 import com.studiobeats.app.data.remote.ApiService
+import com.studiobeats.app.data.remote.NetworkErrorParser
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.firstOrNull
-import org.json.JSONObject
 
 class TransactionRepository(
     private val apiService: ApiService,
@@ -22,7 +22,7 @@ class TransactionRepository(
         if (res.isSuccessful && res.body()?.success == true) {
             Result.success(res.body()?.data ?: emptyList())
         } else {
-            Result.failure(Exception(parseError(res.errorBody()?.string())))
+            Result.failure(Exception(NetworkErrorParser.parseHttpError(res.code(), res.errorBody()?.string())))
         }
     }
 
@@ -31,7 +31,7 @@ class TransactionRepository(
         if (res.isSuccessful && res.body()?.success == true) {
             Result.success(res.body()?.message ?: "Penyewaan berhasil diajukan.")
         } else {
-            Result.failure(Exception(parseError(res.errorBody()?.string())))
+            Result.failure(Exception(NetworkErrorParser.parseHttpError(res.code(), res.errorBody()?.string())))
         }
     }
 
@@ -40,7 +40,7 @@ class TransactionRepository(
         if (res.isSuccessful && res.body()?.success == true) {
             Result.success(res.body()?.message ?: "Status penyewaan diperbarui.")
         } else {
-            Result.failure(Exception(parseError(res.errorBody()?.string())))
+            Result.failure(Exception(NetworkErrorParser.parseHttpError(res.code(), res.errorBody()?.string())))
         }
     }
 
@@ -49,7 +49,7 @@ class TransactionRepository(
         if (res.isSuccessful && res.body()?.success == true) {
             Result.success(res.body()?.message ?: "Transaksi penyewaan dihapus.")
         } else {
-            Result.failure(Exception(parseError(res.errorBody()?.string())))
+            Result.failure(Exception(NetworkErrorParser.parseHttpError(res.code(), res.errorBody()?.string())))
         }
     }
 
@@ -59,7 +59,7 @@ class TransactionRepository(
         if (res.isSuccessful && res.body()?.success == true) {
             Result.success(res.body()?.data ?: emptyList())
         } else {
-            Result.failure(Exception(parseError(res.errorBody()?.string())))
+            Result.failure(Exception(NetworkErrorParser.parseHttpError(res.code(), res.errorBody()?.string())))
         }
     }
 
@@ -68,7 +68,7 @@ class TransactionRepository(
         if (res.isSuccessful && res.body()?.success == true) {
             Result.success(res.body()?.message ?: "Booking studio berhasil dibuat.")
         } else {
-            Result.failure(Exception(parseError(res.errorBody()?.string())))
+            Result.failure(Exception(NetworkErrorParser.parseHttpError(res.code(), res.errorBody()?.string())))
         }
     }
 
@@ -77,7 +77,7 @@ class TransactionRepository(
         if (res.isSuccessful && res.body()?.success == true) {
             Result.success(res.body()?.message ?: "Status booking diperbarui.")
         } else {
-            Result.failure(Exception(parseError(res.errorBody()?.string())))
+            Result.failure(Exception(NetworkErrorParser.parseHttpError(res.code(), res.errorBody()?.string())))
         }
     }
 
@@ -86,7 +86,7 @@ class TransactionRepository(
         if (res.isSuccessful && res.body()?.success == true) {
             Result.success(res.body()?.message ?: "Data booking studio dihapus.")
         } else {
-            Result.failure(Exception(parseError(res.errorBody()?.string())))
+            Result.failure(Exception(NetworkErrorParser.parseHttpError(res.code(), res.errorBody()?.string())))
         }
     }
 
@@ -96,16 +96,7 @@ class TransactionRepository(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Result.failure(Exception("Gagal terhubung ke server: ${e.localizedMessage}"))
-        }
-    }
-
-    private fun parseError(errorBody: String?): String {
-        return try {
-            if (errorBody.isNullOrEmpty()) "Terjadi kesalahan"
-            else JSONObject(errorBody).optString("message", "Terjadi kesalahan")
-        } catch (_: Exception) {
-            "Terjadi kesalahan pada respons server"
+            Result.failure(Exception(NetworkErrorParser.parseException(e)))
         }
     }
 }
