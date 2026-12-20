@@ -8,6 +8,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.studiobeats.app.data.model.*
 import com.studiobeats.app.data.repository.TransactionRepository
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
@@ -17,6 +18,7 @@ import java.util.TimeZone
 
 data class TransactionUiState(
     val isLoading: Boolean = false,
+    val isSubmitting: Boolean = false,
     val rentals: List<RentalDto> = emptyList(),
     val bookings: List<BookingDto> = emptyList(),
     val errorMessage: String? = null,
@@ -66,22 +68,27 @@ class TransactionViewModel(private val repository: TransactionRepository) : View
 
     private var lastRentalSearch = ""
     private var lastBookingSearch = ""
+    private var rentalsJob: Job? = null
+    private var bookingsJob: Job? = null
 
     fun clearMessages() {
         uiState = uiState.copy(errorMessage = null, successMessage = null)
     }
 
     fun clearAll() {
+        rentalsJob?.cancel()
+        bookingsJob?.cancel()
         lastRentalSearch = ""
         lastBookingSearch = ""
         uiState = TransactionUiState()
     }
 
     // --- Rentals ---
-    fun loadRentals(search: String = "") {
+    fun loadRentals(search: String = lastRentalSearch) {
         lastRentalSearch = search
-        viewModelScope.launch {
-            uiState = uiState.copy(isLoading = true)
+        rentalsJob?.cancel()
+        rentalsJob = viewModelScope.launch {
+            uiState = uiState.copy(isLoading = true, errorMessage = null)
             repository.getRentals(search)
                 .onSuccess { uiState = uiState.copy(isLoading = false, rentals = it) }
                 .onFailure { uiState = uiState.copy(isLoading = false, errorMessage = it.message) }
@@ -115,7 +122,7 @@ class TransactionViewModel(private val repository: TransactionRepository) : View
         }
 
         viewModelScope.launch {
-            uiState = uiState.copy(isLoading = true, errorMessage = null)
+            uiState = uiState.copy(isLoading = true, isSubmitting = true, errorMessage = null)
             repository.createRental(
                 CreateRentalRequest(
                     instrument_id = instrument.id,
@@ -123,48 +130,49 @@ class TransactionViewModel(private val repository: TransactionRepository) : View
                     duration_days = durationDays
                 )
             ).onSuccess { msg ->
-                uiState = uiState.copy(isLoading = false, successMessage = msg)
+                uiState = uiState.copy(isLoading = false, isSubmitting = false, successMessage = msg)
                 loadRentals("")
                 onSuccess()
             }.onFailure { err ->
-                uiState = uiState.copy(isLoading = false, errorMessage = err.message)
+                uiState = uiState.copy(isLoading = false, isSubmitting = false, errorMessage = err.message)
             }
         }
     }
 
     fun updateRentalStatus(id: Int, newStatus: String, onDone: () -> Unit = {}) {
         viewModelScope.launch {
-            uiState = uiState.copy(isLoading = true, errorMessage = null)
+            uiState = uiState.copy(isLoading = true, isSubmitting = true, errorMessage = null)
             repository.updateRentalStatus(id, newStatus)
                 .onSuccess { msg ->
-                    uiState = uiState.copy(isLoading = false, successMessage = msg)
+                    uiState = uiState.copy(isLoading = false, isSubmitting = false, successMessage = msg)
                     loadRentals(lastRentalSearch)
                     onDone()
                 }.onFailure { err ->
-                    uiState = uiState.copy(isLoading = false, errorMessage = err.message)
+                    uiState = uiState.copy(isLoading = false, isSubmitting = false, errorMessage = err.message)
                 }
         }
     }
 
     fun deleteRental(id: Int, onDone: () -> Unit = {}) {
         viewModelScope.launch {
-            uiState = uiState.copy(isLoading = true, errorMessage = null)
+            uiState = uiState.copy(isLoading = true, isSubmitting = true, errorMessage = null)
             repository.deleteRental(id)
                 .onSuccess { msg ->
-                    uiState = uiState.copy(isLoading = false, successMessage = msg)
+                    uiState = uiState.copy(isLoading = false, isSubmitting = false, successMessage = msg)
                     loadRentals(lastRentalSearch)
                     onDone()
                 }.onFailure { err ->
-                    uiState = uiState.copy(isLoading = false, errorMessage = err.message)
+                    uiState = uiState.copy(isLoading = false, isSubmitting = false, errorMessage = err.message)
                 }
         }
     }
 
     // --- Studio Bookings ---
-    fun loadBookings(search: String = "") {
+    fun loadBookings(search: String = lastBookingSearch) {
         lastBookingSearch = search
-        viewModelScope.launch {
-            uiState = uiState.copy(isLoading = true)
+        bookingsJob?.cancel()
+        bookingsJob = viewModelScope.launch {
+            uiState = uiState.copy(isLoading = true, errorMessage = null)
             repository.getBookings(search)
                 .onSuccess { uiState = uiState.copy(isLoading = false, bookings = it) }
                 .onFailure { uiState = uiState.copy(isLoading = false, errorMessage = it.message) }
@@ -206,7 +214,7 @@ class TransactionViewModel(private val repository: TransactionRepository) : View
         val startStr = String.format(Locale.US, "%02d:00", startHour)
 
         viewModelScope.launch {
-            uiState = uiState.copy(isLoading = true, errorMessage = null)
+            uiState = uiState.copy(isLoading = true, isSubmitting = true, errorMessage = null)
             repository.createBooking(
                 CreateBookingRequest(
                     studio_id = studio.id,
@@ -215,39 +223,39 @@ class TransactionViewModel(private val repository: TransactionRepository) : View
                     duration_hours = durationHours
                 )
             ).onSuccess { msg ->
-                uiState = uiState.copy(isLoading = false, successMessage = msg)
+                uiState = uiState.copy(isLoading = false, isSubmitting = false, successMessage = msg)
                 loadBookings("")
                 onSuccess()
             }.onFailure { err ->
-                uiState = uiState.copy(isLoading = false, errorMessage = err.message)
+                uiState = uiState.copy(isLoading = false, isSubmitting = false, errorMessage = err.message)
             }
         }
     }
 
     fun updateBookingStatus(id: Int, newStatus: String, onDone: () -> Unit = {}) {
         viewModelScope.launch {
-            uiState = uiState.copy(isLoading = true, errorMessage = null)
+            uiState = uiState.copy(isLoading = true, isSubmitting = true, errorMessage = null)
             repository.updateBookingStatus(id, newStatus)
                 .onSuccess { msg ->
-                    uiState = uiState.copy(isLoading = false, successMessage = msg)
+                    uiState = uiState.copy(isLoading = false, isSubmitting = false, successMessage = msg)
                     loadBookings(lastBookingSearch)
                     onDone()
                 }.onFailure { err ->
-                    uiState = uiState.copy(isLoading = false, errorMessage = err.message)
+                    uiState = uiState.copy(isLoading = false, isSubmitting = false, errorMessage = err.message)
                 }
         }
     }
 
     fun deleteBooking(id: Int, onDone: () -> Unit = {}) {
         viewModelScope.launch {
-            uiState = uiState.copy(isLoading = true, errorMessage = null)
+            uiState = uiState.copy(isLoading = true, isSubmitting = true, errorMessage = null)
             repository.deleteBooking(id)
                 .onSuccess { msg ->
-                    uiState = uiState.copy(isLoading = false, successMessage = msg)
+                    uiState = uiState.copy(isLoading = false, isSubmitting = false, successMessage = msg)
                     loadBookings(lastBookingSearch)
                     onDone()
                 }.onFailure { err ->
-                    uiState = uiState.copy(isLoading = false, errorMessage = err.message)
+                    uiState = uiState.copy(isLoading = false, isSubmitting = false, errorMessage = err.message)
                 }
         }
     }
