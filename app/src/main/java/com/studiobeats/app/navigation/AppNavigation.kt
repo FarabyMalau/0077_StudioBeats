@@ -13,16 +13,19 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import com.studiobeats.app.data.local.ProfilePhotoStorage
 import com.studiobeats.app.data.local.SessionManager
 import com.studiobeats.app.data.local.TokenManager
 import com.studiobeats.app.data.remote.RetrofitClient
 import com.studiobeats.app.data.repository.AuthRepository
 import com.studiobeats.app.data.repository.MasterRepository
+import com.studiobeats.app.data.repository.ProfileRepository
 import com.studiobeats.app.data.repository.TransactionRepository
 import com.studiobeats.app.ui.screen.admin.AdminDashboardScreen
 import com.studiobeats.app.ui.screen.auth.LoginScreen
 import com.studiobeats.app.ui.screen.auth.RegisterScreen
 import com.studiobeats.app.ui.screen.customer.CustomerMainScreen
+import com.studiobeats.app.ui.screen.profile.ProfileScreen
 import com.studiobeats.app.viewmodel.*
 
 @Composable
@@ -31,9 +34,9 @@ fun AppNavigation() {
     val appContext = context.applicationContext
     val navController = rememberNavController()
     val tokenManager = remember { TokenManager(appContext) }
+    val photoStorage = remember { ProfilePhotoStorage(appContext) }
     val rootSnackbarHostState = remember { SnackbarHostState() }
 
-    // Wajib dipanggil sebelum RetrofitClient.apiService diakses
     remember(tokenManager) {
         RetrofitClient.init(tokenManager)
     }
@@ -49,14 +52,19 @@ fun AppNavigation() {
         factory = TransactionViewModelFactory(transactionRepository)
     )
 
+    val profileRepository = remember { ProfileRepository(RetrofitClient.apiService, tokenManager) }
+    val profileViewModel: ProfileViewModel = viewModel(
+        factory = ProfileViewModelFactory(profileRepository, tokenManager, photoStorage)
+    )
+
     val savedRole by tokenManager.userRole.collectAsState(initial = "LOADING")
     val savedName by tokenManager.userName.collectAsState(initial = "Customer")
     val savedEmail by tokenManager.userEmail.collectAsState(initial = "")
 
-    // Redirect otomatis ke Login jika Refresh Token kedaluwarsa/ditolak
     LaunchedEffect(Unit) {
         SessionManager.sessionExpiredEvent.collect { reason ->
             transactionViewModel.clearAll()
+            profileViewModel.clearAll()
             val currentRoute = navController.currentDestination?.route
             if (currentRoute != "login" && currentRoute != "register") {
                 navController.navigate("login") {
@@ -78,6 +86,16 @@ fun AppNavigation() {
         "admin" -> "admin_home"
         "customer" -> "customer_home"
         else -> "login"
+    }
+
+    val performLogout: () -> Unit = {
+        transactionViewModel.clearAll()
+        profileViewModel.clearAll()
+        authViewModel.logout {
+            navController.navigate("login") {
+                popUpTo(0) { inclusive = true }
+            }
+        }
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -105,14 +123,8 @@ fun AppNavigation() {
                 AdminDashboardScreen(
                     viewModel = masterViewModel,
                     transactionViewModel = transactionViewModel,
-                    onLogout = {
-                        transactionViewModel.clearAll()
-                        authViewModel.logout {
-                            navController.navigate("login") {
-                                popUpTo(0) { inclusive = true }
-                            }
-                        }
-                    }
+                    onNavigateToProfile = { navController.navigate("profile") },
+                    onLogout = performLogout
                 )
             }
             composable("customer_home") {
@@ -121,14 +133,17 @@ fun AppNavigation() {
                     transactionViewModel = transactionViewModel,
                     userName = savedName ?: "Customer",
                     userEmail = savedEmail ?: "",
-                    onLogout = {
-                        transactionViewModel.clearAll()
-                        authViewModel.logout {
-                            navController.navigate("login") {
-                                popUpTo(0) { inclusive = true }
-                            }
-                        }
-                    }
+                    onNavigateToProfile = { navController.navigate("profile") },
+                    onLogout = performLogout
+                )
+            }
+            composable("profile") {
+                ProfileScreen(
+                    viewModel = profileViewModel,
+                    fallbackName = savedName ?: "Pengguna",
+                    fallbackEmail = savedEmail ?: "",
+                    onNavigateBack = { navController.popBackStack() },
+                    onLogout = performLogout
                 )
             }
         }

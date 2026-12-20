@@ -11,6 +11,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
@@ -42,6 +43,7 @@ fun CustomerMainScreen(
     transactionViewModel: TransactionViewModel,
     userName: String,
     userEmail: String,
+    onNavigateToProfile: () -> Unit = {},
     onLogout: () -> Unit
 ) {
     var selectedNav by remember { mutableIntStateOf(0) }
@@ -103,6 +105,14 @@ fun CustomerMainScreen(
                         },
                         fontWeight = FontWeight.Bold
                     )
+                },
+                actions = {
+                    IconButton(onClick = onNavigateToProfile) {
+                        Icon(
+                            imageVector = Icons.Default.AccountCircle,
+                            contentDescription = "Profil"
+                        )
+                    }
                 }
             )
         },
@@ -455,8 +465,18 @@ fun CustomerMainScreen(
                     Text(userEmail, style = MaterialTheme.typography.bodyMedium)
                     Spacer(modifier = Modifier.height(24.dp))
                     Button(
+                        onClick = onNavigateToProfile,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Kelola Profil & Foto")
+                    }
+                    Spacer(modifier = Modifier.height(12.dp))
+                    OutlinedButton(
                         onClick = onLogout,
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            contentColor = MaterialTheme.colorScheme.error
+                        )
                     ) {
                         Text("Logout")
                     }

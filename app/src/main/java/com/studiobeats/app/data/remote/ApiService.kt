@@ -145,4 +145,23 @@ interface ApiService {
         @Header("Authorization") token: String,
         @Path("id") id: Int
     ): Response<ApiResponse<Any?>>
+
+    // --- Profile & Summary (Week 14) ---
+    @GET("api/profile")
+    suspend fun getProfile(
+        @Header("Authorization") token: String
+    ): Response<ApiResponse<ProfileData>>
+
+    @PUT("api/profile")
+    suspend fun updateProfile(
+        @Header("Authorization") token: String,
+        @Body request: UpdateProfileRequest
+    ): Response<ApiResponse<UpdateProfileData>>
+
+    @PUT("api/profile/password")
+    suspend fun changePassword(
+        @Header("Authorization") token: String,
+        @Body request: ChangePasswordRequest
+    ): Response<ApiResponse<Any?>>
+
 }

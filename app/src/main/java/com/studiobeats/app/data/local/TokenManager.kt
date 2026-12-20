@@ -22,6 +22,7 @@ class TokenManager(private val context: Context) {
 
     val accessToken: Flow<String?> = context.dataStore.data.map { it[ACCESS_TOKEN_KEY] }
     val refreshToken: Flow<String?> = context.dataStore.data.map { it[REFRESH_TOKEN_KEY] }
+    val userId: Flow<Int?> = context.dataStore.data.map { it[USER_ID_KEY] }
     val userRole: Flow<String?> = context.dataStore.data.map { it[USER_ROLE_KEY] }
     val userName: Flow<String?> = context.dataStore.data.map { it[USER_NAME_KEY] }
     val userEmail: Flow<String?> = context.dataStore.data.map { it[USER_EMAIL_KEY] }
@@ -50,6 +51,13 @@ class TokenManager(private val context: Context) {
             if (!refreshToken.isNullOrBlank()) {
                 prefs[REFRESH_TOKEN_KEY] = refreshToken
             }
+        }
+    }
+
+    suspend fun updateUserInfo(name: String, email: String) {
+        context.dataStore.edit { prefs ->
+            prefs[USER_NAME_KEY] = name
+            prefs[USER_EMAIL_KEY] = email
         }
     }
 
