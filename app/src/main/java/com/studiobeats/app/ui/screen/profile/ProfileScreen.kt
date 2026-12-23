@@ -1,5 +1,6 @@
 package com.studiobeats.app.ui.screen.profile
 
+import android.util.Patterns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -67,8 +68,10 @@ fun ProfileScreen(
         viewModel.loadProfile()
     }
 
-    LaunchedEffect(state.errorMessage, state.successMessage) {
-        val msg = state.errorMessage ?: state.successMessage
+    // Tahan error Snackbar saat dialog edit/password terbuka agar error tampil di dalam dialog
+    LaunchedEffect(state.errorMessage, state.successMessage, showEditDialog, showPasswordDialog) {
+        val msg = state.successMessage
+            ?: if (!showEditDialog && !showPasswordDialog) state.errorMessage else null
         if (!msg.isNullOrBlank()) {
             snackbarHostState.showSnackbar(msg)
             viewModel.clearMessages()
@@ -220,9 +223,7 @@ fun ProfileScreen(
                     )
                     AssistChip(
                         onClick = {},
-                        label = {
-                            Text(if (isAdmin) "Admin" else "Customer")
-                        }
+                        label = { Text(if (isAdmin) "Admin" else "Customer") }
                     )
 
                     Row(
@@ -230,7 +231,10 @@ fun ProfileScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Button(
-                            onClick = { showEditDialog = true },
+                            onClick = {
+                                viewModel.clearMessages()
+                                showEditDialog = true
+                            },
                             modifier = Modifier.weight(1f),
                             enabled = state.profileData != null
                         ) {
@@ -243,7 +247,10 @@ fun ProfileScreen(
                             Text("Ubah Profil")
                         }
                         OutlinedButton(
-                            onClick = { showPasswordDialog = true },
+                            onClick = {
+                                viewModel.clearMessages()
+                                showPasswordDialog = true
+                            },
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(
@@ -391,7 +398,12 @@ fun ProfileScreen(
             initialName = displayName,
             initialEmail = displayEmail,
             isSubmitting = state.isSubmitting,
-            onDismiss = { showEditDialog = false },
+            serverError = state.errorMessage,
+            onClearError = { viewModel.clearMessages() },
+            onDismiss = {
+                viewModel.clearMessages()
+                showEditDialog = false
+            },
             onSubmit = { name, email ->
                 viewModel.updateProfile(name, email) { showEditDialog = false }
             }
@@ -401,7 +413,12 @@ fun ProfileScreen(
     if (showPasswordDialog) {
         ChangePasswordDialog(
             isSubmitting = state.isSubmitting,
-            onDismiss = { showPasswordDialog = false },
+            serverError = state.errorMessage,
+            onClearError = { viewModel.clearMessages() },
+            onDismiss = {
+                viewModel.clearMessages()
+                showPasswordDialog = false
+            },
             onSubmit = { oldPass, newPass, confirmPass ->
                 viewModel.changePassword(oldPass, newPass, confirmPass) {
                     showPasswordDialog = false
@@ -582,38 +599,84 @@ private fun EditProfileDialog(
     initialName: String,
     initialEmail: String,
     isSubmitting: Boolean,
+    serverError: String?,
+    onClearError: () -> Unit,
     onDismiss: () -> Unit,
     onSubmit: (String, String) -> Unit
 ) {
     var name by remember { mutableStateOf(initialName) }
     var email by remember { mutableStateOf(initialEmail) }
+    var nameTouched by remember { mutableStateOf(true) }
+    var emailTouched by remember { mutableStateOf(true) }
+
+    val nameError = when {
+        name.isBlank() -> "Nama lengkap wajib diisi."
+        name.trim().length < 2 -> "Nama minimal 2 karakter."
+        name.trim().length > 100 -> "Nama maksimal 100 karakter."
+        else -> null
+    }
+    val emailError = when {
+        email.isBlank() -> "Email wajib diisi."
+        email.trim().length > 100 -> "Email maksimal 100 karakter."
+        !Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches() -> "Format email tidak valid."
+        else -> null
+    }
+    val shownNameError = if (nameTouched) nameError else null
+    val shownEmailError = if (emailTouched) emailError else null
+    val isValid = nameError == null && emailError == null && !isSubmitting
 
     AlertDialog(
         onDismissRequest = { if (!isSubmitting) onDismiss() },
         title = { Text("Ubah Profil") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 OutlinedTextField(
                     value = name,
-                    onValueChange = { name = it },
+                    onValueChange = {
+                        if (it.length <= 100) {
+                            name = it
+                            nameTouched = true
+                            onClearError()
+                        }
+                    },
                     label = { Text("Nama Lengkap") },
+                    isError = shownNameError != null,
+                    supportingText = { Text(shownNameError ?: "${name.length}/100") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = email,
-                    onValueChange = { email = it },
+                    onValueChange = {
+                        if (it.length <= 100) {
+                            email = it
+                            emailTouched = true
+                            onClearError()
+                        }
+                    },
                     label = { Text("Email") },
+                    isError = shownEmailError != null,
+                    supportingText = shownEmailError?.let { msg -> { Text(msg) } },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                     modifier = Modifier.fillMaxWidth()
                 )
+                if (!serverError.isNullOrBlank()) {
+                    Text(
+                        text = serverError,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
             }
         },
         confirmButton = {
             Button(
                 onClick = { onSubmit(name, email) },
-                enabled = !isSubmitting
+                enabled = isValid
             ) {
                 Text(if (isSubmitting) "Menyimpan..." else "Simpan")
             }
@@ -629,6 +692,8 @@ private fun EditProfileDialog(
 @Composable
 private fun ChangePasswordDialog(
     isSubmitting: Boolean,
+    serverError: String?,
+    onClearError: () -> Unit,
     onDismiss: () -> Unit,
     onSubmit: (String, String, String) -> Unit
 ) {
@@ -636,15 +701,46 @@ private fun ChangePasswordDialog(
     var newPassword by remember { mutableStateOf("") }
     var confirmPassword by remember { mutableStateOf("") }
 
+    var currentTouched by remember { mutableStateOf(false) }
+    var newTouched by remember { mutableStateOf(false) }
+    var confirmTouched by remember { mutableStateOf(false) }
+
+    val currentErr = if (currentPassword.isBlank()) "Password lama wajib diisi." else null
+    val newErr = when {
+        newPassword.isBlank() -> "Password baru wajib diisi."
+        newPassword.length < 6 -> "Password baru minimal 6 karakter."
+        newPassword == currentPassword -> "Password baru tidak boleh sama dengan password lama."
+        else -> null
+    }
+    val confirmErr = when {
+        confirmPassword.isBlank() -> "Konfirmasi password wajib diisi."
+        confirmPassword != newPassword -> "Konfirmasi password tidak cocok."
+        else -> null
+    }
+
+    val shownCurrentErr = if (currentTouched) currentErr else null
+    val shownNewErr = if (newTouched) newErr else null
+    val shownConfirmErr = if (confirmTouched) confirmErr else null
+    val isValid = currentErr == null && newErr == null && confirmErr == null && !isSubmitting
+
     AlertDialog(
         onDismissRequest = { if (!isSubmitting) onDismiss() },
         title = { Text("Ubah Password") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 OutlinedTextField(
                     value = currentPassword,
-                    onValueChange = { currentPassword = it },
+                    onValueChange = {
+                        currentPassword = it
+                        currentTouched = true
+                        onClearError()
+                    },
                     label = { Text("Password Lama") },
+                    isError = shownCurrentErr != null,
+                    supportingText = shownCurrentErr?.let { msg -> { Text(msg) } },
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
@@ -652,8 +748,14 @@ private fun ChangePasswordDialog(
                 )
                 OutlinedTextField(
                     value = newPassword,
-                    onValueChange = { newPassword = it },
+                    onValueChange = {
+                        newPassword = it
+                        newTouched = true
+                        onClearError()
+                    },
                     label = { Text("Password Baru (min. 6 karakter)") },
+                    isError = shownNewErr != null,
+                    supportingText = shownNewErr?.let { msg -> { Text(msg) } },
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
@@ -661,19 +763,32 @@ private fun ChangePasswordDialog(
                 )
                 OutlinedTextField(
                     value = confirmPassword,
-                    onValueChange = { confirmPassword = it },
+                    onValueChange = {
+                        confirmPassword = it
+                        confirmTouched = true
+                        onClearError()
+                    },
                     label = { Text("Konfirmasi Password Baru") },
+                    isError = shownConfirmErr != null,
+                    supportingText = shownConfirmErr?.let { msg -> { Text(msg) } },
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     modifier = Modifier.fillMaxWidth()
                 )
+                if (!serverError.isNullOrBlank()) {
+                    Text(
+                        text = serverError,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
             }
         },
         confirmButton = {
             Button(
                 onClick = { onSubmit(currentPassword, newPassword, confirmPassword) },
-                enabled = !isSubmitting
+                enabled = isValid
             ) {
                 Text(if (isSubmitting) "Menyimpan..." else "Simpan")
             }
