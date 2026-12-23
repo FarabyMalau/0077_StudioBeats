@@ -31,6 +31,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import coil.request.CachePolicy
 import coil.request.ImageRequest
 import com.studiobeats.app.data.model.RecentBookingDto
 import com.studiobeats.app.data.model.RecentRentalDto
@@ -85,6 +86,7 @@ fun ProfileScreen(
     val isAdmin = state.profileData?.scope == "admin" || displayRole == "admin"
     val summary = state.profileData?.summary
     val initialLetter = displayName.trim().firstOrNull()?.uppercase(Locale.getDefault()) ?: "U"
+    val photoFile = state.photoFile
 
     Scaffold(
         topBar = {
@@ -145,10 +147,13 @@ fun ProfileScreen(
                             .border(2.dp, MaterialTheme.colorScheme.primary, CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
-                        if (state.photoFile != null && state.photoFile.exists()) {
+                        if (photoFile != null && photoFile.exists()) {
+                            val photoVersion = photoFile.lastModified()
                             AsyncImage(
                                 model = ImageRequest.Builder(context)
-                                    .data(state.photoFile)
+                                    .data(photoFile)
+                                    .memoryCacheKey("${photoFile.absolutePath}_$photoVersion")
+                                    .diskCachePolicy(CachePolicy.DISABLED)
                                     .crossfade(true)
                                     .build(),
                                 contentDescription = "Foto Profil",
@@ -188,9 +193,9 @@ fun ProfileScreen(
                             },
                             enabled = !state.isSavingPhoto
                         ) {
-                            Text("Pilih Foto")
+                            Text("Pilih Foto Profil")
                         }
-                        if (state.photoFile != null) {
+                        if (photoFile != null) {
                             TextButton(
                                 onClick = { showRemovePhotoDialog = true },
                                 enabled = !state.isSavingPhoto,
