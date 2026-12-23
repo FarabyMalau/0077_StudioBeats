@@ -54,6 +54,7 @@ fun AdminDashboardScreen(
     var editingRentalStatus by remember { mutableStateOf<RentalDto?>(null) }
     var editingBookingStatus by remember { mutableStateOf<BookingDto?>(null) }
     var deleteConfirmTarget by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
+    var showLogoutDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         viewModel.loadAllMasterData()
@@ -98,7 +99,7 @@ fun AdminDashboardScreen(
                             contentDescription = "Profil"
                         )
                     }
-                    TextButton(onClick = onLogout) {
+                    TextButton(onClick = { showLogoutDialog = true }) {
                         Text("Logout", color = MaterialTheme.colorScheme.error)
                     }
                 }
@@ -149,13 +150,14 @@ fun AdminDashboardScreen(
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { q ->
-                    searchQuery = q
+                    val limited = q.take(100)
+                    searchQuery = limited
                     when (selectedTab) {
-                        0 -> viewModel.loadCategories(q)
-                        1 -> viewModel.loadInstruments(q)
-                        2 -> viewModel.loadStudios(q)
-                        3 -> transactionViewModel.loadRentals(q)
-                        4 -> transactionViewModel.loadBookings(q)
+                        0 -> viewModel.loadCategories(limited)
+                        1 -> viewModel.loadInstruments(limited)
+                        2 -> viewModel.loadStudios(limited)
+                        3 -> transactionViewModel.loadRentals(limited)
+                        4 -> transactionViewModel.loadBookings(limited)
                     }
                 },
                 label = {
@@ -185,56 +187,70 @@ fun AdminDashboardScreen(
                 modifier = Modifier.fillMaxSize()
             ) {
                 when (selectedTab) {
-                    0 -> items(state.categories, key = { "cat_${it.id}" }) { cat ->
-                        MasterItemCard(
-                            title = cat.name,
-                            subtitle = cat.description ?: "Tanpa deskripsi",
-                            onEdit = { editingCategory = cat; showCategoryDialog = true },
-                            onDelete = {
-                                deleteConfirmTarget = "kategori '${cat.name}'" to {
-                                    viewModel.deleteCategory(cat.id)
-                                }
+                    0 -> {
+                        if (state.categories.isEmpty() && !state.isLoading) {
+                            item(key = "empty_categories") {
+                                EmptyListMessage("Belum ada data kategori.")
                             }
-                        )
+                        } else {
+                            items(state.categories, key = { "cat_${it.id}" }) { cat ->
+                                MasterItemCard(
+                                    title = cat.name,
+                                    subtitle = cat.description ?: "Tanpa deskripsi",
+                                    onEdit = { editingCategory = cat; showCategoryDialog = true },
+                                    onDelete = {
+                                        deleteConfirmTarget = "kategori '${cat.name}'" to {
+                                            viewModel.deleteCategory(cat.id)
+                                        }
+                                    }
+                                )
+                            }
+                        }
                     }
-                    1 -> items(state.instruments, key = { "inst_${it.id}" }) { inst ->
-                        MasterItemCard(
-                            title = inst.name,
-                            subtitle = "Kategori: ${inst.category_name ?: "-"} | ${TransactionViewModel.formatRupiah(inst.price_per_day.toLong())}/hari | Stok: ${inst.stock}",
-                            onEdit = { editingInstrument = inst; showInstrumentDialog = true },
-                            onDelete = {
-                                deleteConfirmTarget = "alat '${inst.name}'" to {
-                                    viewModel.deleteInstrument(inst.id)
-                                }
+                    1 -> {
+                        if (state.instruments.isEmpty() && !state.isLoading) {
+                            item(key = "empty_instruments") {
+                                EmptyListMessage("Belum ada data alat musik.")
                             }
-                        )
+                        } else {
+                            items(state.instruments, key = { "inst_${it.id}" }) { inst ->
+                                MasterItemCard(
+                                    title = inst.name,
+                                    subtitle = "Kategori: ${inst.category_name ?: "-"} | ${TransactionViewModel.formatRupiah(inst.price_per_day.toLong())}/hari | Stok: ${inst.stock}",
+                                    onEdit = { editingInstrument = inst; showInstrumentDialog = true },
+                                    onDelete = {
+                                        deleteConfirmTarget = "alat '${inst.name}'" to {
+                                            viewModel.deleteInstrument(inst.id)
+                                        }
+                                    }
+                                )
+                            }
+                        }
                     }
-                    2 -> items(state.studios, key = { "studio_${it.id}" }) { studio ->
-                        MasterItemCard(
-                            title = "${studio.name} (${studio.status})",
-                            subtitle = "${TransactionViewModel.formatRupiah(studio.price_per_hour.toLong())}/jam | Fasilitas: ${studio.facilities ?: "-"}",
-                            onEdit = { editingStudio = studio; showStudioDialog = true },
-                            onDelete = {
-                                deleteConfirmTarget = "studio '${studio.name}'" to {
-                                    viewModel.deleteStudio(studio.id)
-                                }
+                    2 -> {
+                        if (state.studios.isEmpty() && !state.isLoading) {
+                            item(key = "empty_studios") {
+                                EmptyListMessage("Belum ada data studio musik.")
                             }
-                        )
+                        } else {
+                            items(state.studios, key = { "studio_${it.id}" }) { studio ->
+                                MasterItemCard(
+                                    title = "${studio.name} (${studio.status})",
+                                    subtitle = "${TransactionViewModel.formatRupiah(studio.price_per_hour.toLong())}/jam | Fasilitas: ${studio.facilities ?: "-"}",
+                                    onEdit = { editingStudio = studio; showStudioDialog = true },
+                                    onDelete = {
+                                        deleteConfirmTarget = "studio '${studio.name}'" to {
+                                            viewModel.deleteStudio(studio.id)
+                                        }
+                                    }
+                                )
+                            }
+                        }
                     }
                     3 -> {
                         if (txState.rentals.isEmpty() && !txState.isLoading) {
                             item(key = "empty_rentals") {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(32.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        "Belum ada transaksi penyewaan alat.",
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
+                                EmptyListMessage("Belum ada transaksi penyewaan alat.")
                             }
                         } else {
                             items(txState.rentals, key = { "rent_${it.id}" }) { rental ->
@@ -261,17 +277,7 @@ fun AdminDashboardScreen(
                     4 -> {
                         if (txState.bookings.isEmpty() && !txState.isLoading) {
                             item(key = "empty_bookings") {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(32.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        "Belum ada transaksi booking studio.",
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
+                                EmptyListMessage("Belum ada transaksi booking studio.")
                             }
                         } else {
                             items(txState.bookings, key = { "book_${it.id}" }) { booking ->
@@ -302,7 +308,7 @@ fun AdminDashboardScreen(
         AlertDialog(
             onDismissRequest = { deleteConfirmTarget = null },
             title = { Text("Konfirmasi Hapus") },
-            text = { Text("Yakin ingin menghapus $label?") },
+            text = { Text("Yakin ingin menghapus $label? Tindakan ini tidak dapat dibatalkan.") },
             confirmButton = {
                 TextButton(onClick = { onConfirm(); deleteConfirmTarget = null }) {
                     Text("Hapus", color = MaterialTheme.colorScheme.error)
@@ -310,6 +316,22 @@ fun AdminDashboardScreen(
             },
             dismissButton = {
                 TextButton(onClick = { deleteConfirmTarget = null }) { Text("Batal") }
+            }
+        )
+    }
+
+    if (showLogoutDialog) {
+        AlertDialog(
+            onDismissRequest = { showLogoutDialog = false },
+            title = { Text("Konfirmasi Logout") },
+            text = { Text("Yakin ingin keluar dari dashboard Admin StudioBeats?") },
+            confirmButton = {
+                TextButton(onClick = { showLogoutDialog = false; onLogout() }) {
+                    Text("Logout", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showLogoutDialog = false }) { Text("Batal") }
             }
         )
     }
@@ -372,6 +394,21 @@ fun AdminDashboardScreen(
                 viewModel.saveStudio(editingStudio?.id, req)
                 showStudioDialog = false
             }
+        )
+    }
+}
+
+@Composable
+private fun EmptyListMessage(text: String) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(32.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = text,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
 }
@@ -475,6 +512,8 @@ private fun StatusUpdateDialog(
         mutableStateOf(nextOptions.firstOrNull() ?: currentStatus)
     }
     var expanded by remember { mutableStateOf(false) }
+    var showConfirmFinal by remember { mutableStateOf(false) }
+    val isFinalStatus = selectedStatus == "Selesai" || selectedStatus == "Dibatalkan"
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -489,16 +528,24 @@ private fun StatusUpdateDialog(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 } else {
-                    ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = !expanded }) {
+                    ExposedDropdownMenuBox(
+                        expanded = expanded,
+                        onExpandedChange = { expanded = !expanded }
+                    ) {
                         OutlinedTextField(
                             value = selectedStatus,
                             onValueChange = {},
                             readOnly = true,
                             label = { Text("Status Berikutnya") },
-                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+                            trailingIcon = {
+                                ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded)
+                            },
                             modifier = Modifier.menuAnchor().fillMaxWidth()
                         )
-                        ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                        ExposedDropdownMenu(
+                            expanded = expanded,
+                            onDismissRequest = { expanded = false }
+                        ) {
                             nextOptions.forEach { opt ->
                                 DropdownMenuItem(
                                     text = { Text(opt) },
@@ -507,19 +554,54 @@ private fun StatusUpdateDialog(
                             }
                         }
                     }
+                    if (isFinalStatus) {
+                        Text(
+                            text = "Perhatian: status \"$selectedStatus\" bersifat akhir dan akan terkunci permanen.",
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
                 }
             }
         },
         confirmButton = {
             Button(
                 enabled = nextOptions.isNotEmpty() && selectedStatus != currentStatus,
-                onClick = { onSave(selectedStatus) }
+                onClick = {
+                    if (isFinalStatus) showConfirmFinal = true else onSave(selectedStatus)
+                }
             ) { Text("Simpan Status") }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("Batal") }
         }
     )
+
+    if (showConfirmFinal) {
+        AlertDialog(
+            onDismissRequest = { showConfirmFinal = false },
+            title = { Text("Konfirmasi Status Akhir") },
+            text = {
+                Text("Ubah status transaksi menjadi \"$selectedStatus\"? Setelah disimpan, status tidak dapat diubah lagi.")
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showConfirmFinal = false
+                        onSave(selectedStatus)
+                    },
+                    colors = if (selectedStatus == "Dibatalkan") {
+                        ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                    } else {
+                        ButtonDefaults.buttonColors()
+                    }
+                ) { Text("Ya, Simpan") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showConfirmFinal = false }) { Text("Kembali") }
+            }
+        )
+    }
 }
 
 @Composable
@@ -572,7 +654,10 @@ private fun CategoryFormDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (initial == null) "Tambah Kategori Standar" else "Edit Kategori") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = !expanded }) {
                     OutlinedTextField(
                         value = selectedName,
@@ -600,7 +685,8 @@ private fun CategoryFormDialog(
                     value = description,
                     onValueChange = { description = it },
                     label = { Text("Cakupan / Deskripsi") },
-                    minLines = 3
+                    minLines = 3,
+                    modifier = Modifier.fillMaxWidth()
                 )
                 if (alreadyExists) {
                     Text(
@@ -613,8 +699,8 @@ private fun CategoryFormDialog(
         },
         confirmButton = {
             Button(
-                enabled = !alreadyExists,
-                onClick = { onSave(selectedName, description.trim().ifBlank { null }) }
+                enabled = !alreadyExists && selectedName.trim().length in 1..100,
+                onClick = { onSave(selectedName.trim(), description.trim().ifBlank { null }) }
             ) { Text("Simpan") }
         },
         dismissButton = {
@@ -670,12 +756,38 @@ private fun InstrumentFormDialog(
     var stock by remember { mutableStateOf(initial?.stock?.toString() ?: "1") }
     var extraNote by remember { mutableStateOf(initialCleanNote) }
 
+    var nameTouched by remember { mutableStateOf(initial != null) }
+    var priceTouched by remember { mutableStateOf(initial != null) }
+    var stockTouched by remember { mutableStateOf(initial != null) }
+
     var catExpanded by remember { mutableStateOf(false) }
     var typeExpanded by remember { mutableStateOf(false) }
 
-    val priceInt = price.toIntOrNull() ?: 0
-    val stockInt = stock.toIntOrNull() ?: -1
-    val isFormValid = categories.isNotEmpty() && name.isNotBlank() && priceInt > 0 && stockInt >= 0
+    val priceLong = price.toLongOrNull()
+    val stockLong = stock.toLongOrNull()
+
+    val nameError = when {
+        name.isBlank() -> "Nama / merek alat wajib diisi."
+        name.trim().length > 100 -> "Maksimal 100 karakter."
+        else -> null
+    }
+    val priceError = when {
+        price.isBlank() -> "Tarif sewa wajib diisi."
+        priceLong == null || priceLong > Int.MAX_VALUE.toLong() -> "Nominal melebihi batas maksimum."
+        priceLong <= 0L -> "Tarif harus lebih besar dari Rp 0."
+        else -> null
+    }
+    val stockError = when {
+        stock.isBlank() -> "Stok unit wajib diisi (minimal 0)."
+        stockLong == null || stockLong > Int.MAX_VALUE.toLong() -> "Jumlah stok melebihi batas maksimum."
+        stockLong < 0L -> "Stok tidak boleh negatif."
+        else -> null
+    }
+
+    val shownNameError = if (nameTouched) nameError else null
+    val shownPriceError = if (priceTouched) priceError else null
+    val shownStockError = if (stockTouched) stockError else null
+    val isFormValid = categories.isNotEmpty() && nameError == null && priceError == null && stockError == null
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -685,6 +797,14 @@ private fun InstrumentFormDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                if (categories.isEmpty()) {
+                    Text(
+                        text = "Tambahkan minimal 1 kategori terlebih dahulu sebelum menambah alat musik.",
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+
                 ExposedDropdownMenuBox(expanded = catExpanded, onExpandedChange = { catExpanded = !catExpanded }) {
                     OutlinedTextField(
                         value = selectedCatName,
@@ -734,7 +854,7 @@ private fun InstrumentFormDialog(
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(recommendedBrands) { brand ->
                             SuggestionChip(
-                                onClick = { name = brand },
+                                onClick = { name = brand.take(100); nameTouched = true },
                                 label = { Text(brand, style = MaterialTheme.typography.labelSmall) }
                             )
                         }
@@ -743,37 +863,47 @@ private fun InstrumentFormDialog(
 
                 OutlinedTextField(
                     value = name,
-                    onValueChange = { name = it },
+                    onValueChange = { if (it.length <= 100) { name = it; nameTouched = true } },
                     label = { Text("3. Nama / Merek Alat") },
-                    singleLine = true
+                    isError = shownNameError != null,
+                    supportingText = {
+                        Text(shownNameError ?: "${name.length}/100")
+                    },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = price,
-                    onValueChange = { input -> price = input.filter { it.isDigit() } },
+                    onValueChange = { input ->
+                        price = input.filter { it.isDigit() }.take(10)
+                        priceTouched = true
+                    },
                     label = { Text("Tarif / Hari (Rp - Angka saja)") },
+                    isError = shownPriceError != null,
+                    supportingText = shownPriceError?.let { msg -> { Text(msg) } },
                     singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = stock,
-                    onValueChange = { input -> stock = input.filter { it.isDigit() } },
+                    onValueChange = { input ->
+                        stock = input.filter { it.isDigit() }.take(10)
+                        stockTouched = true
+                    },
                     label = { Text("Stok Unit (Angka saja)") },
+                    isError = shownStockError != null,
+                    supportingText = shownStockError?.let { msg -> { Text(msg) } },
                     singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = extraNote,
                     onValueChange = { extraNote = it },
-                    label = { Text("Kelengkapan / Kondisi (Opsional)") }
+                    label = { Text("Kelengkapan / Kondisi (Opsional)") },
+                    modifier = Modifier.fillMaxWidth()
                 )
-
-                if (price.isNotEmpty() && priceInt <= 0) {
-                    Text(
-                        text = "Tarif harus lebih besar dari Rp 0.",
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
             }
         },
         confirmButton = {
@@ -789,8 +919,8 @@ private fun InstrumentFormDialog(
                         InstrumentRequest(
                             category_id = selectedCatId,
                             name = name.trim(),
-                            price_per_day = priceInt,
-                            stock = stockInt,
+                            price_per_day = (priceLong ?: 0L).toInt(),
+                            stock = (stockLong ?: 0L).toInt(),
                             description = combinedDesc
                         )
                     )
@@ -812,34 +942,67 @@ private fun StudioFormDialog(
     var price by remember { mutableStateOf(initial?.price_per_hour?.toString() ?: "") }
     var facilities by remember { mutableStateOf(initial?.facilities ?: "") }
     var status by remember { mutableStateOf(initial?.status ?: "Tersedia") }
+
+    var nameTouched by remember { mutableStateOf(initial != null) }
+    var priceTouched by remember { mutableStateOf(initial != null) }
+
     var expanded by remember { mutableStateOf(false) }
     val statusOptions = listOf("Tersedia", "Penuh", "Maintenance")
 
-    val priceInt = price.toIntOrNull() ?: 0
-    val isFormValid = name.isNotBlank() && priceInt > 0
+    val priceLong = price.toLongOrNull()
+    val nameError = when {
+        name.isBlank() -> "Nama studio wajib diisi."
+        name.trim().length > 100 -> "Maksimal 100 karakter."
+        else -> null
+    }
+    val priceError = when {
+        price.isBlank() -> "Tarif studio wajib diisi."
+        priceLong == null || priceLong > Int.MAX_VALUE.toLong() -> "Nominal melebihi batas maksimum."
+        priceLong <= 0L -> "Tarif harus lebih besar dari Rp 0."
+        else -> null
+    }
+
+    val shownNameError = if (nameTouched) nameError else null
+    val shownPriceError = if (priceTouched) priceError else null
+    val isFormValid = nameError == null && priceError == null
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (initial == null) "Tambah Studio Musik" else "Edit Studio Musik") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 OutlinedTextField(
                     value = name,
-                    onValueChange = { name = it },
+                    onValueChange = { if (it.length <= 100) { name = it; nameTouched = true } },
                     label = { Text("Nama Studio") },
-                    singleLine = true
+                    isError = shownNameError != null,
+                    supportingText = {
+                        Text(shownNameError ?: "${name.length}/100")
+                    },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = price,
-                    onValueChange = { input -> price = input.filter { it.isDigit() } },
+                    onValueChange = { input ->
+                        price = input.filter { it.isDigit() }.take(10)
+                        priceTouched = true
+                    },
                     label = { Text("Tarif / Jam (Rp - Angka saja)") },
+                    isError = shownPriceError != null,
+                    supportingText = shownPriceError?.let { msg -> { Text(msg) } },
                     singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = facilities,
                     onValueChange = { facilities = it },
-                    label = { Text("Fasilitas Ruangan") }
+                    label = { Text("Fasilitas Ruangan") },
+                    modifier = Modifier.fillMaxWidth()
                 )
                 ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = !expanded }) {
                     OutlinedTextField(
@@ -856,13 +1019,6 @@ private fun StudioFormDialog(
                         }
                     }
                 }
-                if (price.isNotEmpty() && priceInt <= 0) {
-                    Text(
-                        text = "Tarif harus lebih besar dari Rp 0.",
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
             }
         },
         confirmButton = {
@@ -872,7 +1028,7 @@ private fun StudioFormDialog(
                     onSave(
                         StudioRequest(
                             name = name.trim(),
-                            price_per_hour = priceInt,
+                            price_per_hour = (priceLong ?: 0L).toInt(),
                             facilities = facilities.trim().ifBlank { null },
                             status = status
                         )
