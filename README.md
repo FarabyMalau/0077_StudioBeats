@@ -7,11 +7,12 @@ StudioBeats adalah aplikasi mobile Android untuk layanan penyewaan alat musik da
 - **Bahasa & UI:** Kotlin, Jetpack Compose (Material 3)
 - **Arsitektur & Navigasi:** MVVM, Navigation Compose
 - **Networking & Storage:** Retrofit2, Gson, Jetpack DataStore, Internal Storage (`filesDir`), Coil
+- **SDK:** `minSdk = 26` (Android 8.0 Oreo), `targetSdk = 35`
 
 ## 3. Fitur Utama
-- Login & Register dengan JWT (Access Token & Refresh Token)
-- Role-Based UI untuk Admin dan Customer
-- 5 Modul CRUDS (Kategori, Alat Musik, Studio, Penyewaan Alat, Booking Studio)
+- Login & Register dengan JWT (Access Token & Refresh Token) dan validasi form *inline*
+- Role-Based UI untuk Admin (Dashboard 5 tab) dan Customer (Bottom Navigation 5 menu: `Home`, `Alat Musik`, `Studio`, `Riwayat`, `Profil`)
+- 5 Modul CRUDS (Kategori bebas, Alat Musik, Studio, Penyewaan Alat, Booking Studio)
 - Manajemen Profil, Ringkasan Transaksi & Penyimpanan Foto Lokal (Internal Storage)
 
 ## 4. Progress Mingguan (Weekly Progress)
@@ -31,5 +32,5 @@ Berikut adalah linimasa pengembangan aplikasi mobile StudioBeats yang direkonstr
   - **Manajemen Profil, Ringkasan Transaksi & Local File Storage** (`a60f848`, `fbf76a1`): Pembaruan `TokenManager`, penambahan `ProfilePhotoStorage` (pemilihan foto lewat Photo Picker, kompresi JPEG, serta penyimpanan/pembacaan/penghapusan foto lokal per akun di `filesDir`), penambahan `ProfileModels`, endpoint profil pada `ApiService`, `ProfileRepository`, `ProfileViewModel`, layar `ProfileScreen` (edit nama/email, ubah password, ringkasan transaksi, dan 5 riwayat terbaru), integrasi rute `"profile"` pada `AppNavigation`, `AdminDashboardScreen`, dan `CustomerMainScreen`, serta penyempurnaan detail pengelolaan profil dan penyimpanan lokal pada `README.md`.
 - **📅 Week 15 (23 Desember 2026)**
   - **Validasi Form Inline, Dialog Konfirmasi & Stabilitas UX** (`4c38857`, `add3a1f`, `0126067`): Penambahan validasi inline (`isError` dan `supportingText`), pembatasan pencarian 100 karakter, dialog konfirmasi kedua untuk status akhir permanen (`Selesai`/`Dibatalkan`) serta penguncian status, dan dialog konfirmasi Logout pada `AdminDashboardScreen`; penambahan validasi inline form sewa alat, penahanan error server di dalam dialog sewa & booking, penyelarasan jam operasional studio (`08:00–22:00`), serta dialog konfirmasi Logout pada `CustomerMainScreen`; penambahan validasi inline pada dialog ubah profil & ubah password, tampilan error server di dalam dialog, guard penutupan dialog saat proses simpan, dan dialog konfirmasi hapus foto/Logout pada `ProfileScreen`.
-- **📅 Week 16**
-  - **Pengujian End-to-End, Audit SRS & Finalisasi (Planned):** Pengujian menyeluruh di emulator, pengecekan kesesuaian terhadap dokumen SRS, dan finalisasi `README.md`.
+- **📅 Week 16 (23 Desember 2026)**
+  - **Audit SRS v1.1 & Finalisasi** (`904195e`, `34e37cf`, `0b1ee4e`, `fbdd618`, `944c3fe`): Penyesuaian `targetSdk = 35` dan pembersihan dependensi duplikat pada `app/build.gradle.kts`; penambahan validasi form *inline*, toggle tampil/sembunyikan password, dan `verticalScroll` pada `LoginScreen.kt` serta `RegisterScreen.kt` (`REQ-01`, `REQ-02`); pembukaan input kategori bebas `1–100` karakter dengan preset cepat dan validasi duplikat pada `MasterViewModel.kt` serta `AdminDashboardScreen.kt` (`REQ-08`, `REQ-10`); penambahan validasi jam mulai booking `08:00–22:00` pada `TransactionViewModel.kt`, penambahan tab `Home` (total 5 menu Bottom Navigation sesuai SRS 4.1) serta tombol `Hapus` berdialog konfirmasi untuk pesanan `Pending` pada `CustomerMainScreen.kt` (`REQ-26`, `REQ-31`); penyelarasan label tombol `"Pilih Foto Profil"` dan *cache-busting* Coil pada `ProfileScreen.kt` (`REQ-34`, `REQ-35`, Activity Diagram `B.3.5`); serta finalisasi `README.md`.
