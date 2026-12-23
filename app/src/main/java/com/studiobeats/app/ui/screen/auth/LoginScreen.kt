@@ -1,5 +1,6 @@
 package com.studiobeats.app.ui.screen.auth
 
+import android.util.Patterns
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -8,9 +9,16 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -26,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.studiobeats.app.viewmodel.AuthViewModel
 
@@ -37,7 +46,26 @@ fun LoginScreen(
 ) {
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var passwordVisible by remember { mutableStateOf(false) }
+
+    var emailTouched by remember { mutableStateOf(false) }
+    var passwordTouched by remember { mutableStateOf(false) }
+
     val state = viewModel.uiState
+
+    val emailError = when {
+        email.isBlank() -> "Email wajib diisi."
+        email.trim().length > 100 -> "Email maksimal 100 karakter."
+        !Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches() -> "Format email tidak valid."
+        else -> null
+    }
+    val passwordError = when {
+        password.isBlank() -> "Password wajib diisi."
+        else -> null
+    }
+
+    val shownEmailError = if (emailTouched) emailError else null
+    val shownPasswordError = if (passwordTouched) passwordError else null
 
     LaunchedEffect(state.loggedInRole) {
         state.loggedInRole?.let { role ->
@@ -48,6 +76,7 @@ fun LoginScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .verticalScroll(rememberScrollState())
             .padding(24.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
@@ -68,8 +97,16 @@ fun LoginScreen(
 
         OutlinedTextField(
             value = email,
-            onValueChange = { email = it; viewModel.clearMessages() },
+            onValueChange = {
+                if (it.length <= 100) {
+                    email = it
+                    emailTouched = true
+                    viewModel.clearMessages()
+                }
+            },
             label = { Text("Email") },
+            isError = shownEmailError != null,
+            supportingText = shownEmailError?.let { msg -> { Text(msg) } },
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
             modifier = Modifier.fillMaxWidth()
@@ -79,10 +116,36 @@ fun LoginScreen(
 
         OutlinedTextField(
             value = password,
-            onValueChange = { password = it; viewModel.clearMessages() },
+            onValueChange = {
+                password = it
+                passwordTouched = true
+                viewModel.clearMessages()
+            },
             label = { Text("Password") },
+            isError = shownPasswordError != null,
+            supportingText = shownPasswordError?.let { msg -> { Text(msg) } },
             singleLine = true,
-            visualTransformation = PasswordVisualTransformation(),
+            visualTransformation = if (passwordVisible) {
+                VisualTransformation.None
+            } else {
+                PasswordVisualTransformation()
+            },
+            trailingIcon = {
+                IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                    Icon(
+                        imageVector = if (passwordVisible) {
+                            Icons.Default.VisibilityOff
+                        } else {
+                            Icons.Default.Visibility
+                        },
+                        contentDescription = if (passwordVisible) {
+                            "Sembunyikan password"
+                        } else {
+                            "Tampilkan password"
+                        }
+                    )
+                }
+            },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
             modifier = Modifier.fillMaxWidth()
         )
@@ -99,7 +162,13 @@ fun LoginScreen(
         Spacer(modifier = Modifier.height(24.dp))
 
         Button(
-            onClick = { viewModel.login(email, password) },
+            onClick = {
+                emailTouched = true
+                passwordTouched = true
+                if (emailError == null && passwordError == null) {
+                    viewModel.login(email.trim(), password)
+                }
+            },
             enabled = !state.isLoading,
             modifier = Modifier
                 .fillMaxWidth()
@@ -114,10 +183,13 @@ fun LoginScreen(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        TextButton(onClick = {
-            viewModel.clearMessages()
-            onNavigateToRegister()
-        }) {
+        TextButton(
+            enabled = !state.isLoading,
+            onClick = {
+                viewModel.clearMessages()
+                onNavigateToRegister()
+            }
+        ) {
             Text("Belum punya akun? Daftar di sini")
         }
     }
