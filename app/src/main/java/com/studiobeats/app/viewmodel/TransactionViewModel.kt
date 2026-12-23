@@ -28,6 +28,8 @@ data class TransactionUiState(
 class TransactionViewModel(private val repository: TransactionRepository) : ViewModel() {
     companion object {
         const val MAX_DURATION_DAYS = 365
+        const val OPEN_HOUR = 8
+        const val LAST_START_HOUR = 22
         private val JAKARTA_TZ = TimeZone.getTimeZone("Asia/Jakarta")
         private val ID_LOCALE = Locale.Builder().setLanguage("id").setRegion("ID").build()
 
@@ -195,6 +197,10 @@ class TransactionViewModel(private val repository: TransactionRepository) : View
             }
             bookingDate < today -> {
                 uiState = uiState.copy(errorMessage = "Tanggal booking tidak boleh di masa lalu.")
+                return
+            }
+            startHour !in OPEN_HOUR..LAST_START_HOUR -> {
+                uiState = uiState.copy(errorMessage = "Jam mulai booking studio hanya tersedia pukul 08:00 sampai 22:00.")
                 return
             }
             bookingDate == today && startHour <= getCurrentHourJakarta() -> {

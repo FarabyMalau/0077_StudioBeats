@@ -13,8 +13,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.MeetingRoom
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
@@ -25,6 +27,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.studiobeats.app.data.model.BookingDto
 import com.studiobeats.app.data.model.InstrumentDto
@@ -46,6 +49,7 @@ fun CustomerMainScreen(
     onNavigateToProfile: () -> Unit = {},
     onLogout: () -> Unit
 ) {
+    // 0: Home, 1: Alat Musik, 2: Studio, 3: Riwayat, 4: Profil (sesuai SRS Bagian 4.1)
     var selectedNav by remember { mutableIntStateOf(0) }
     var historyTab by remember { mutableIntStateOf(0) }
     var searchQuery by remember { mutableStateOf("") }
@@ -58,6 +62,7 @@ fun CustomerMainScreen(
     var bookingStudio by remember { mutableStateOf<StudioDto?>(null) }
 
     var cancelTarget by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
+    var deleteTarget by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
     var showLogoutDialog by remember { mutableStateOf(false) }
 
     val state = viewModel.uiState
@@ -106,9 +111,10 @@ fun CustomerMainScreen(
                 title = {
                     Text(
                         text = when (selectedNav) {
-                            0 -> "Katalog Alat Musik"
-                            1 -> "Daftar Studio Musik"
-                            2 -> "Riwayat Transaksi"
+                            0 -> "StudioBeats"
+                            1 -> "Katalog Alat Musik"
+                            2 -> "Daftar Studio Musik"
+                            3 -> "Riwayat Transaksi"
                             else -> "Profil Pengguna"
                         },
                         fontWeight = FontWeight.Bold
@@ -132,37 +138,85 @@ fun CustomerMainScreen(
                         selectedNav = 0
                         searchQuery = ""
                         selectedCategoryId = null
-                        viewModel.loadInstruments()
+                        viewModel.loadAllMasterData()
+                        transactionViewModel.loadRentals("")
+                        transactionViewModel.loadBookings("")
                     },
                     icon = { Icon(Icons.Default.Home, contentDescription = null) },
-                    label = { Text("Alat") }
+                    label = {
+                        Text(
+                            text = "Home",
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 )
                 NavigationBarItem(
                     selected = selectedNav == 1,
                     onClick = {
                         selectedNav = 1
                         searchQuery = ""
-                        viewModel.loadStudios()
+                        selectedCategoryId = null
+                        viewModel.loadInstruments()
                     },
-                    icon = { Icon(Icons.Default.Info, contentDescription = null) },
-                    label = { Text("Studio") }
+                    icon = { Icon(Icons.Default.MusicNote, contentDescription = null) },
+                    label = {
+                        Text(
+                            text = "Alat Musik",
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 )
                 NavigationBarItem(
                     selected = selectedNav == 2,
                     onClick = {
                         selectedNav = 2
                         searchQuery = ""
-                        transactionViewModel.loadRentals()
-                        transactionViewModel.loadBookings()
+                        viewModel.loadStudios()
                     },
-                    icon = { Icon(Icons.Default.DateRange, contentDescription = null) },
-                    label = { Text("Riwayat") }
+                    icon = { Icon(Icons.Default.MeetingRoom, contentDescription = null) },
+                    label = {
+                        Text(
+                            text = "Studio",
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 )
                 NavigationBarItem(
                     selected = selectedNav == 3,
-                    onClick = { selectedNav = 3 },
+                    onClick = {
+                        selectedNav = 3
+                        searchQuery = ""
+                        transactionViewModel.loadRentals("")
+                        transactionViewModel.loadBookings("")
+                    },
+                    icon = { Icon(Icons.Default.DateRange, contentDescription = null) },
+                    label = {
+                        Text(
+                            text = "Riwayat",
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                )
+                NavigationBarItem(
+                    selected = selectedNav == 4,
+                    onClick = { selectedNav = 4 },
                     icon = { Icon(Icons.Default.Person, contentDescription = null) },
-                    label = { Text("Profil") }
+                    label = {
+                        Text(
+                            text = "Profil",
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 )
             }
         }
@@ -172,14 +226,14 @@ fun CustomerMainScreen(
                 .fillMaxSize()
                 .padding(padding)
         ) {
-            if (selectedNav == 2) {
+            if (selectedNav == 3) {
                 TabRow(selectedTabIndex = historyTab) {
                     Tab(
                         selected = historyTab == 0,
                         onClick = {
                             historyTab = 0
                             searchQuery = ""
-                            transactionViewModel.loadRentals()
+                            transactionViewModel.loadRentals("")
                         },
                         text = { Text("Sewa Alat") }
                     )
@@ -188,31 +242,31 @@ fun CustomerMainScreen(
                         onClick = {
                             historyTab = 1
                             searchQuery = ""
-                            transactionViewModel.loadBookings()
+                            transactionViewModel.loadBookings("")
                         },
                         text = { Text("Booking Studio") }
                     )
                 }
             }
 
-            if (selectedNav in 0..2) {
+            if (selectedNav in 1..3) {
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { q ->
                         val limited = q.take(100)
                         searchQuery = limited
                         when (selectedNav) {
-                            0 -> viewModel.loadInstruments(limited)
-                            1 -> viewModel.loadStudios(limited)
-                            2 -> if (historyTab == 0) transactionViewModel.loadRentals(limited)
+                            1 -> viewModel.loadInstruments(limited)
+                            2 -> viewModel.loadStudios(limited)
+                            3 -> if (historyTab == 0) transactionViewModel.loadRentals(limited)
                             else transactionViewModel.loadBookings(limited)
                         }
                     },
                     label = {
                         Text(
                             when {
-                                selectedNav == 0 -> "Cari nama alat, jenis (gitar, drum), atau kategori..."
-                                selectedNav == 1 -> "Cari nama studio atau fasilitas..."
+                                selectedNav == 1 -> "Cari nama alat, jenis (gitar, drum), atau kategori..."
+                                selectedNav == 2 -> "Cari nama studio atau fasilitas..."
                                 historyTab == 0 -> "Cari nama alat, tanggal (YYYY-MM-DD), atau status..."
                                 else -> "Cari nama studio, tanggal (YYYY-MM-DD), atau status..."
                             }
@@ -226,7 +280,7 @@ fun CustomerMainScreen(
                 )
             }
 
-            if (selectedNav == 0 && state.categories.isNotEmpty()) {
+            if (selectedNav == 1 && state.categories.isNotEmpty()) {
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -257,6 +311,228 @@ fun CustomerMainScreen(
 
             when (selectedNav) {
                 0 -> {
+                    val availableInstrumentsCount = state.instruments.count { it.stock > 0 }
+                    val availableStudiosCount = state.studios.count { it.status == "Tersedia" }
+                    val pendingCount = txState.rentals.count { it.status == "Pending" } +
+                            txState.bookings.count { it.status == "Pending" }
+                    val previewInstruments = state.instruments.take(3)
+                    val previewStudios = state.studios.take(2)
+
+                    LazyColumn(
+                        contentPadding = PaddingValues(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        item(key = "home_welcome") {
+                            Card(
+                                colors = CardDefaults.cardColors(
+                                    containerColor = MaterialTheme.colorScheme.primaryContainer
+                                ),
+                                shape = RoundedCornerShape(16.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(18.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = "Halo, $userName!",
+                                        style = MaterialTheme.typography.titleLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                                    )
+                                    Text(
+                                        text = "Siap latihan atau sewa alat musik hari ini?",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                                    )
+                                }
+                            }
+                        }
+
+                        item(key = "home_stats") {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                HomeSummaryCard(
+                                    label = "Alat Tersedia",
+                                    value = "$availableInstrumentsCount",
+                                    modifier = Modifier.weight(1f)
+                                )
+                                HomeSummaryCard(
+                                    label = "Studio Tersedia",
+                                    value = "$availableStudiosCount",
+                                    modifier = Modifier.weight(1f)
+                                )
+                                HomeSummaryCard(
+                                    label = "Pending",
+                                    value = "$pendingCount",
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+
+                        item(key = "home_actions") {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Button(
+                                        onClick = {
+                                            selectedNav = 1
+                                            searchQuery = ""
+                                            selectedCategoryId = null
+                                            viewModel.loadInstruments()
+                                        },
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Text("Sewa Alat")
+                                    }
+                                    Button(
+                                        onClick = {
+                                            selectedNav = 2
+                                            searchQuery = ""
+                                            viewModel.loadStudios()
+                                        },
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Text("Booking Studio")
+                                    }
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        selectedNav = 3
+                                        searchQuery = ""
+                                        transactionViewModel.loadRentals("")
+                                        transactionViewModel.loadBookings("")
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text("Lihat Riwayat Transaksi")
+                                }
+                            }
+                        }
+
+                        if (previewInstruments.isNotEmpty()) {
+                            item(key = "home_inst_hdr") {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "Pilihan Alat Musik",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    TextButton(onClick = {
+                                        selectedNav = 1
+                                        searchQuery = ""
+                                        selectedCategoryId = null
+                                        viewModel.loadInstruments()
+                                    }) {
+                                        Text("Lihat Semua")
+                                    }
+                                }
+                            }
+                            items(previewInstruments, key = { "home_inst_${it.id}" }) { inst ->
+                                val (parsedType, _) = parseInstrumentDescription(inst.description)
+                                Card(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { selectedInstrument = inst }
+                                ) {
+                                    Column(modifier = Modifier.padding(14.dp)) {
+                                        Text(
+                                            text = inst.name,
+                                            fontWeight = FontWeight.Bold,
+                                            style = MaterialTheme.typography.titleSmall
+                                        )
+                                        Text(
+                                            text = buildString {
+                                                append("Kategori: ${inst.category_name ?: "-"}")
+                                                if (parsedType != null) append(" • Jenis: $parsedType")
+                                            },
+                                            style = MaterialTheme.typography.bodySmall
+                                        )
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Text(
+                                                text = "${TransactionViewModel.formatRupiah(inst.price_per_day.toLong())} / hari",
+                                                color = MaterialTheme.colorScheme.primary,
+                                                fontWeight = FontWeight.SemiBold,
+                                                style = MaterialTheme.typography.bodySmall
+                                            )
+                                            Text(
+                                                text = if (inst.stock > 0) "Stok: ${inst.stock}" else "Stok Habis",
+                                                color = if (inst.stock > 0) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
+                                                style = MaterialTheme.typography.bodySmall
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        if (previewStudios.isNotEmpty()) {
+                            item(key = "home_studio_hdr") {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "Pilihan Studio Musik",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    TextButton(onClick = {
+                                        selectedNav = 2
+                                        searchQuery = ""
+                                        viewModel.loadStudios()
+                                    }) {
+                                        Text("Lihat Semua")
+                                    }
+                                }
+                            }
+                            items(previewStudios, key = { "home_studio_${it.id}" }) { studio ->
+                                Card(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { selectedStudio = studio }
+                                ) {
+                                    Column(modifier = Modifier.padding(14.dp)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = studio.name,
+                                                fontWeight = FontWeight.Bold,
+                                                style = MaterialTheme.typography.titleSmall
+                                            )
+                                            CustomerStatusBadge(status = studio.status)
+                                        }
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        Text(
+                                            text = "${TransactionViewModel.formatRupiah(studio.price_per_hour.toLong())} / jam",
+                                            color = MaterialTheme.colorScheme.primary,
+                                            fontWeight = FontWeight.SemiBold,
+                                            style = MaterialTheme.typography.bodySmall
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                1 -> {
                     if (filteredInstruments.isEmpty() && !state.isLoading) {
                         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             Text("Alat musik tidak ditemukan.", color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -304,7 +580,7 @@ fun CustomerMainScreen(
                         }
                     }
                 }
-                1 -> {
+                2 -> {
                     if (state.studios.isEmpty() && !state.isLoading) {
                         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             Text("Studio musik tidak ditemukan.", color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -343,7 +619,7 @@ fun CustomerMainScreen(
                         }
                     }
                 }
-                2 -> {
+                3 -> {
                     if (historyTab == 0) {
                         if (txState.rentals.isEmpty() && !txState.isLoading) {
                             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -375,17 +651,17 @@ fun CustomerMainScreen(
                                             Text("Tanggal Mulai: ${rental.rental_date}", style = MaterialTheme.typography.bodySmall)
                                             Text("Durasi: ${rental.duration_days} hari", style = MaterialTheme.typography.bodySmall)
                                             Spacer(modifier = Modifier.height(6.dp))
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Text(
-                                                    text = TransactionViewModel.formatRupiah(rental.total_price),
-                                                    color = MaterialTheme.colorScheme.primary,
-                                                    fontWeight = FontWeight.SemiBold
-                                                )
-                                                if (rental.status == "Pending") {
+                                            Text(
+                                                text = TransactionViewModel.formatRupiah(rental.total_price),
+                                                color = MaterialTheme.colorScheme.primary,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                            if (rental.status == "Pending") {
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.End,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
                                                     TextButton(onClick = {
                                                         cancelTarget = "penyewaan '${rental.instrument_name ?: "-"}'" to {
                                                             transactionViewModel.updateRentalStatus(rental.id, "Dibatalkan") {
@@ -393,7 +669,23 @@ fun CustomerMainScreen(
                                                             }
                                                         }
                                                     }) {
-                                                        Text("Batalkan", color = MaterialTheme.colorScheme.error)
+                                                        Text("Batalkan")
+                                                    }
+                                                    TextButton(onClick = {
+                                                        deleteTarget = "penyewaan '${rental.instrument_name ?: "-"}'" to {
+                                                            transactionViewModel.deleteRental(rental.id) {
+                                                                viewModel.loadInstruments()
+                                                            }
+                                                        }
+                                                    }) {
+                                                        Icon(
+                                                            imageVector = Icons.Default.Delete,
+                                                            contentDescription = null,
+                                                            tint = MaterialTheme.colorScheme.error,
+                                                            modifier = Modifier.size(16.dp)
+                                                        )
+                                                        Spacer(modifier = Modifier.width(4.dp))
+                                                        Text("Hapus", color = MaterialTheme.colorScheme.error)
                                                     }
                                                 }
                                             }
@@ -436,23 +728,37 @@ fun CustomerMainScreen(
                                                 style = MaterialTheme.typography.bodySmall
                                             )
                                             Spacer(modifier = Modifier.height(6.dp))
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Text(
-                                                    text = TransactionViewModel.formatRupiah(booking.total_price),
-                                                    color = MaterialTheme.colorScheme.primary,
-                                                    fontWeight = FontWeight.SemiBold
-                                                )
-                                                if (booking.status == "Pending") {
+                                            Text(
+                                                text = TransactionViewModel.formatRupiah(booking.total_price),
+                                                color = MaterialTheme.colorScheme.primary,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                            if (booking.status == "Pending") {
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.End,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
                                                     TextButton(onClick = {
                                                         cancelTarget = "booking '${booking.studio_name ?: "-"}'" to {
                                                             transactionViewModel.updateBookingStatus(booking.id, "Dibatalkan")
                                                         }
                                                     }) {
-                                                        Text("Batalkan", color = MaterialTheme.colorScheme.error)
+                                                        Text("Batalkan")
+                                                    }
+                                                    TextButton(onClick = {
+                                                        deleteTarget = "booking '${booking.studio_name ?: "-"}'" to {
+                                                            transactionViewModel.deleteBooking(booking.id)
+                                                        }
+                                                    }) {
+                                                        Icon(
+                                                            imageVector = Icons.Default.Delete,
+                                                            contentDescription = null,
+                                                            tint = MaterialTheme.colorScheme.error,
+                                                            modifier = Modifier.size(16.dp)
+                                                        )
+                                                        Spacer(modifier = Modifier.width(4.dp))
+                                                        Text("Hapus", color = MaterialTheme.colorScheme.error)
                                                     }
                                                 }
                                             }
@@ -463,7 +769,7 @@ fun CustomerMainScreen(
                         }
                     }
                 }
-                3 -> Column(
+                4 -> Column(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(24.dp),
@@ -613,6 +919,23 @@ fun CustomerMainScreen(
         )
     }
 
+    // Dialog Konfirmasi Hapus Pesanan Pending (REQ-26 & REQ-31)
+    deleteTarget?.let { (label, onConfirm) ->
+        AlertDialog(
+            onDismissRequest = { deleteTarget = null },
+            title = { Text("Konfirmasi Hapus") },
+            text = { Text("Yakin ingin menghapus permanen $label? Tindakan ini tidak dapat dibatalkan.") },
+            confirmButton = {
+                TextButton(onClick = { onConfirm(); deleteTarget = null }) {
+                    Text("Hapus", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteTarget = null }) { Text("Batal") }
+            }
+        )
+    }
+
     // Dialog Konfirmasi Logout
     if (showLogoutDialog) {
         AlertDialog(
@@ -628,6 +951,31 @@ fun CustomerMainScreen(
                 TextButton(onClick = { showLogoutDialog = false }) { Text("Batal") }
             }
         )
+    }
+}
+
+@Composable
+private fun HomeSummaryCard(label: String, value: String, modifier: Modifier = Modifier) {
+    ElevatedCard(modifier = modifier) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 12.dp, horizontal = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 
