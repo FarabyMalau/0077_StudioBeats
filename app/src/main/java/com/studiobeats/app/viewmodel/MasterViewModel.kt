@@ -31,6 +31,9 @@ data class MasterUiState(
 
 class MasterViewModel(private val repository: MasterRepository) : ViewModel() {
     companion object {
+        const val MAX_NAME_LENGTH = 100
+
+        // Saran preset cepat untuk Admin (bukan pembatas; Admin tetap bebas menambah kategori lain)
         val CATEGORY_SPECS: Map<String, CategorySpec> = linkedMapOf(
             "Drum & Perkusi" to CategorySpec(
                 description = "Drum Set, Cajon, Tamborin.",
@@ -149,20 +152,25 @@ class MasterViewModel(private val repository: MasterRepository) : ViewModel() {
     }
 
     fun saveCategory(id: Int?, name: String, description: String?) {
-        if (!CATEGORY_SPECS.containsKey(name)) {
-            uiState = uiState.copy(errorMessage = "Pilih salah satu dari 6 kategori alat musik.")
+        val cleanName = name.trim()
+        val cleanDescription = description?.trim()?.ifBlank { null }
+
+        if (cleanName.isEmpty() || cleanName.length > MAX_NAME_LENGTH) {
+            uiState = uiState.copy(errorMessage = "Nama kategori wajib diisi dan maksimal $MAX_NAME_LENGTH karakter.")
             return
         }
-        val isDuplicate = uiState.categories.any { it.name.equals(name, ignoreCase = true) && it.id != id }
+        val isDuplicate = uiState.categories.any {
+            it.name.trim().equals(cleanName, ignoreCase = true) && it.id != id
+        }
         if (isDuplicate) {
-            uiState = uiState.copy(errorMessage = "Kategori \"$name\" sudah ditambahkan sebelumnya.")
+            uiState = uiState.copy(errorMessage = "Kategori \"$cleanName\" sudah ditambahkan sebelumnya.")
             return
         }
 
         viewModelScope.launch {
             uiState = uiState.copy(isLoading = true, errorMessage = null)
-            val result = if (id == null) repository.createCategory(name, description)
-            else repository.updateCategory(id, name, description)
+            val result = if (id == null) repository.createCategory(cleanName, cleanDescription)
+            else repository.updateCategory(id, cleanName, cleanDescription)
 
             result.onSuccess { msg ->
                 uiState = uiState.copy(isLoading = false, successMessage = msg)
@@ -198,12 +206,15 @@ class MasterViewModel(private val repository: MasterRepository) : ViewModel() {
     }
 
     fun saveInstrument(id: Int?, request: InstrumentRequest) {
+        val cleanName = request.name.trim()
+        val cleanDesc = request.description?.trim()?.ifBlank { null }
+
         if (uiState.categories.isEmpty()) {
             uiState = uiState.copy(errorMessage = "Tambahkan data kategori terlebih dahulu.")
             return
         }
-        if (request.name.isBlank()) {
-            uiState = uiState.copy(errorMessage = "Nama atau merek alat wajib diisi.")
+        if (cleanName.isEmpty() || cleanName.length > MAX_NAME_LENGTH) {
+            uiState = uiState.copy(errorMessage = "Nama atau merek alat wajib diisi dan maksimal $MAX_NAME_LENGTH karakter.")
             return
         }
         if (request.price_per_day <= 0) {
@@ -215,10 +226,12 @@ class MasterViewModel(private val repository: MasterRepository) : ViewModel() {
             return
         }
 
+        val cleanRequest = request.copy(name = cleanName, description = cleanDesc)
+
         viewModelScope.launch {
             uiState = uiState.copy(isLoading = true, errorMessage = null)
-            val result = if (id == null) repository.createInstrument(request)
-            else repository.updateInstrument(id, request)
+            val result = if (id == null) repository.createInstrument(cleanRequest)
+            else repository.updateInstrument(id, cleanRequest)
 
             result.onSuccess { msg ->
                 uiState = uiState.copy(isLoading = false, successMessage = msg)
@@ -254,8 +267,11 @@ class MasterViewModel(private val repository: MasterRepository) : ViewModel() {
     }
 
     fun saveStudio(id: Int?, request: StudioRequest) {
-        if (request.name.isBlank()) {
-            uiState = uiState.copy(errorMessage = "Nama studio musik wajib diisi.")
+        val cleanName = request.name.trim()
+        val cleanFacilities = request.facilities?.trim()?.ifBlank { null }
+
+        if (cleanName.isEmpty() || cleanName.length > MAX_NAME_LENGTH) {
+            uiState = uiState.copy(errorMessage = "Nama studio musik wajib diisi dan maksimal $MAX_NAME_LENGTH karakter.")
             return
         }
         if (request.price_per_hour <= 0) {
@@ -263,10 +279,12 @@ class MasterViewModel(private val repository: MasterRepository) : ViewModel() {
             return
         }
 
+        val cleanRequest = request.copy(name = cleanName, facilities = cleanFacilities)
+
         viewModelScope.launch {
             uiState = uiState.copy(isLoading = true, errorMessage = null)
-            val result = if (id == null) repository.createStudio(request)
-            else repository.updateStudio(id, request)
+            val result = if (id == null) repository.createStudio(cleanRequest)
+            else repository.updateStudio(id, cleanRequest)
 
             result.onSuccess { msg ->
                 uiState = uiState.copy(isLoading = false, successMessage = msg)

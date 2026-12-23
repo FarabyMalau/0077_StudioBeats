@@ -631,7 +631,6 @@ private fun MasterItemCard(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CategoryFormDialog(
     initial: CategoryDto?,
@@ -639,68 +638,79 @@ private fun CategoryFormDialog(
     onDismiss: () -> Unit,
     onSave: (String, String?) -> Unit
 ) {
-    val specEntries = MasterViewModel.CATEGORY_SPECS.entries.toList()
-    val defaultEntry = specEntries.firstOrNull { (catName, _) ->
-        initial?.name == catName || existingCategories.none { it.name == catName }
-    } ?: specEntries.first()
+    val presetEntries = MasterViewModel.CATEGORY_SPECS.entries.toList()
+    var name by remember { mutableStateOf(initial?.name ?: "") }
+    var description by remember { mutableStateOf(initial?.description ?: "") }
+    var nameTouched by remember { mutableStateOf(initial != null) }
 
-    var selectedName by remember { mutableStateOf(initial?.name ?: defaultEntry.key) }
-    var description by remember { mutableStateOf(initial?.description ?: defaultEntry.value.description) }
-    var expanded by remember { mutableStateOf(false) }
-
-    val alreadyExists = existingCategories.any { it.name == selectedName && it.id != initial?.id }
+    val cleanName = name.trim()
+    val alreadyExists = cleanName.isNotEmpty() && existingCategories.any {
+        it.name.trim().equals(cleanName, ignoreCase = true) && it.id != initial?.id
+    }
+    val nameError = when {
+        cleanName.isEmpty() -> "Nama kategori wajib diisi."
+        cleanName.length > MasterViewModel.MAX_NAME_LENGTH -> "Maksimal ${MasterViewModel.MAX_NAME_LENGTH} karakter."
+        alreadyExists -> "Kategori \"$cleanName\" sudah terdaftar."
+        else -> null
+    }
+    val shownNameError = if (nameTouched) nameError else null
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (initial == null) "Tambah Kategori Standar" else "Edit Kategori") },
+        title = { Text(if (initial == null) "Tambah Kategori" else "Edit Kategori") },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = !expanded }) {
-                    OutlinedTextField(
-                        value = selectedName,
-                        onValueChange = {},
-                        readOnly = true,
-                        label = { Text("Pilih Kategori (6 Standar)") },
-                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-                        modifier = Modifier.menuAnchor().fillMaxWidth()
-                    )
-                    ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                        specEntries.forEach { (catName, spec) ->
-                            val isUsed = existingCategories.any { it.name == catName && it.id != initial?.id }
-                            DropdownMenuItem(
-                                text = { Text(if (isUsed) "$catName (Sudah ada)" else catName) },
-                                onClick = {
-                                    selectedName = catName
-                                    description = spec.description
-                                    expanded = false
-                                }
-                            )
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = {
+                        if (it.length <= MasterViewModel.MAX_NAME_LENGTH) {
+                            name = it
+                            nameTouched = true
                         }
+                    },
+                    label = { Text("Nama Kategori (Contoh: Amplifier)") },
+                    isError = shownNameError != null,
+                    supportingText = {
+                        Text(shownNameError ?: "${name.length}/${MasterViewModel.MAX_NAME_LENGTH}")
+                    },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Text(
+                    text = "Saran cepat (opsional):",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(presetEntries) { (catName, spec) ->
+                        SuggestionChip(
+                            onClick = {
+                                name = catName.take(MasterViewModel.MAX_NAME_LENGTH)
+                                description = spec.description
+                                nameTouched = true
+                            },
+                            label = { Text(catName, style = MaterialTheme.typography.labelSmall) }
+                        )
                     }
                 }
+
                 OutlinedTextField(
                     value = description,
                     onValueChange = { description = it },
-                    label = { Text("Cakupan / Deskripsi") },
+                    label = { Text("Deskripsi Kategori (Opsional)") },
                     minLines = 3,
                     modifier = Modifier.fillMaxWidth()
                 )
-                if (alreadyExists) {
-                    Text(
-                        text = "Kategori ini sudah terdaftar di daftar.",
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
             }
         },
         confirmButton = {
             Button(
-                enabled = !alreadyExists && selectedName.trim().length in 1..100,
-                onClick = { onSave(selectedName.trim(), description.trim().ifBlank { null }) }
+                enabled = nameError == null,
+                onClick = { onSave(cleanName, description.trim().ifBlank { null }) }
             ) { Text("Simpan") }
         },
         dismissButton = {
