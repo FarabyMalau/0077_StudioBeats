@@ -11,13 +11,20 @@ data class RentalDto(
     val rental_date: String,
     val duration_days: Int,
     val total_price: Long,
-    val status: String
+    val status: String,
+    val notes: String? = null
 )
 
 data class CreateRentalRequest(
     val instrument_id: Int,
     val rental_date: String,
-    val duration_days: Int
+    val duration_days: Int,
+    val notes: String? = null
+)
+
+data class UpdateRentalRequest(
+    val status: String? = null,
+    val notes: String? = null
 )
 
 data class BookingDto(
@@ -49,5 +56,6 @@ data class UpdateStatusRequest(
 data class TransactionCreatedDto(
     val id: Int,
     val total_price: Long? = null,
-    val status: String? = null
+    val status: String? = null,
+    val notes: String? = null
 )

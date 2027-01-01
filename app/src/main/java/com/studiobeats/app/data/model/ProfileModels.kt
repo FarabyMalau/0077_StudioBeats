@@ -36,7 +36,8 @@ data class RecentRentalDto(
     val rental_date: String,
     val duration_days: Int = 0,
     val total_price: Long = 0,
-    val status: String
+    val status: String,
+    val notes: String? = null
 )
 
 data class RecentBookingDto(

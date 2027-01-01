@@ -41,6 +41,8 @@ class TokenAuthenticator(
 
             val currentRefreshToken = runBlocking { tokenManager.refreshToken.firstOrNull() }
             if (currentRefreshToken.isNullOrBlank()) {
+                runBlocking { tokenManager.clearSession() }
+                SessionManager.notifySessionExpired()
                 return null
             }
 
