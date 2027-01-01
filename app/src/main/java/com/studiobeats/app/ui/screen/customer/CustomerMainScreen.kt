@@ -14,6 +14,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MeetingRoom
 import androidx.compose.material.icons.filled.MusicNote
@@ -31,6 +32,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.studiobeats.app.data.model.BookingDto
 import com.studiobeats.app.data.model.InstrumentDto
+import com.studiobeats.app.data.model.RentalDto
 import com.studiobeats.app.data.model.StudioDto
 import com.studiobeats.app.viewmodel.MasterViewModel
 import com.studiobeats.app.viewmodel.TransactionViewModel
@@ -38,6 +40,8 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
 import java.util.TimeZone
+
+private const val CUSTOMER_NOTES_MAX_LENGTH = 500
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -49,7 +53,7 @@ fun CustomerMainScreen(
     onNavigateToProfile: () -> Unit = {},
     onLogout: () -> Unit
 ) {
-    // 0: Home, 1: Alat Musik, 2: Studio, 3: Riwayat, 4: Profil (sesuai SRS Bagian 4.1)
+    // 0: Home, 1: Alat Musik, 2: Studio, 3: Riwayat, 4: Profil
     var selectedNav by remember { mutableIntStateOf(0) }
     var historyTab by remember { mutableIntStateOf(0) }
     var searchQuery by remember { mutableStateOf("") }
@@ -61,6 +65,7 @@ fun CustomerMainScreen(
     var selectedStudio by remember { mutableStateOf<StudioDto?>(null) }
     var bookingStudio by remember { mutableStateOf<StudioDto?>(null) }
 
+    var editingRentalNotes by remember { mutableStateOf<RentalDto?>(null) }
     var cancelTarget by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
     var deleteTarget by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
     var showLogoutDialog by remember { mutableStateOf(false) }
@@ -68,6 +73,8 @@ fun CustomerMainScreen(
     val state = viewModel.uiState
     val txState = transactionViewModel.uiState
     val snackbarHostState = remember { SnackbarHostState() }
+
+    val anyDialogOpen = rentingInstrument != null || bookingStudio != null || editingRentalNotes != null
 
     val filteredInstruments = remember(state.instruments, selectedCategoryId) {
         if (selectedCategoryId == null) state.instruments
@@ -94,9 +101,8 @@ fun CustomerMainScreen(
         }
     }
 
-    // Error di luar dialog ditampilkan melalui Snackbar
-    LaunchedEffect(txState.errorMessage, rentingInstrument, bookingStudio) {
-        if (rentingInstrument == null && bookingStudio == null) {
+    LaunchedEffect(txState.errorMessage, anyDialogOpen) {
+        if (!anyDialogOpen) {
             txState.errorMessage?.let {
                 snackbarHostState.showSnackbar(it)
                 transactionViewModel.clearMessages()
@@ -227,7 +233,7 @@ fun CustomerMainScreen(
                 .padding(padding)
         ) {
             if (selectedNav == 3) {
-                TabRow(selectedTabIndex = historyTab) {
+                PrimaryScrollableTabRow(selectedTabIndex = historyTab) {
                     Tab(
                         selected = historyTab == 0,
                         onClick = {
@@ -650,6 +656,13 @@ fun CustomerMainScreen(
                                             Spacer(modifier = Modifier.height(4.dp))
                                             Text("Tanggal Mulai: ${rental.rental_date}", style = MaterialTheme.typography.bodySmall)
                                             Text("Durasi: ${rental.duration_days} hari", style = MaterialTheme.typography.bodySmall)
+                                            if (!rental.notes.isNullOrBlank()) {
+                                                Text(
+                                                    text = "Catatan: ${rental.notes}",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
                                             Spacer(modifier = Modifier.height(6.dp))
                                             Text(
                                                 text = TransactionViewModel.formatRupiah(rental.total_price),
@@ -662,6 +675,18 @@ fun CustomerMainScreen(
                                                     horizontalArrangement = Arrangement.End,
                                                     verticalAlignment = Alignment.CenterVertically
                                                 ) {
+                                                    TextButton(onClick = {
+                                                        transactionViewModel.clearMessages()
+                                                        editingRentalNotes = rental
+                                                    }) {
+                                                        Icon(
+                                                            imageVector = Icons.Default.Edit,
+                                                            contentDescription = null,
+                                                            modifier = Modifier.size(16.dp)
+                                                        )
+                                                        Spacer(modifier = Modifier.width(4.dp))
+                                                        Text("Catatan")
+                                                    }
                                                     TextButton(onClick = {
                                                         cancelTarget = "penyewaan '${rental.instrument_name ?: "-"}'" to {
                                                             transactionViewModel.updateRentalStatus(rental.id, "Dibatalkan") {
@@ -837,17 +862,41 @@ fun CustomerMainScreen(
     rentingInstrument?.let { inst ->
         RentalFormDialog(
             instrument = inst,
-            isLoading = txState.isLoading,
+            isSubmitting = txState.isSubmitting,
             serverError = txState.errorMessage,
             onClearError = { transactionViewModel.clearMessages() },
             onDismiss = {
-                transactionViewModel.clearMessages()
-                rentingInstrument = null
+                if (!txState.isSubmitting) {
+                    transactionViewModel.clearMessages()
+                    rentingInstrument = null
+                }
             },
-            onSubmit = { rentalDate, durationDays ->
-                transactionViewModel.createRental(inst, rentalDate, durationDays) {
+            onSubmit = { rentalDate, durationDays, notes ->
+                transactionViewModel.createRental(inst, rentalDate, durationDays, notes) {
                     rentingInstrument = null
                     viewModel.loadInstruments()
+                }
+            }
+        )
+    }
+
+    // Dialog Edit Catatan Sewa (Pending)
+    editingRentalNotes?.let { rental ->
+        CustomerRentalNotesDialog(
+            title = "Catatan Sewa",
+            initialNotes = rental.notes.orEmpty(),
+            isSubmitting = txState.isSubmitting,
+            serverError = txState.errorMessage,
+            onClearError = { transactionViewModel.clearMessages() },
+            onDismiss = {
+                if (!txState.isSubmitting) {
+                    transactionViewModel.clearMessages()
+                    editingRentalNotes = null
+                }
+            },
+            onSave = { notes ->
+                transactionViewModel.updateRentalNotes(rental.id, notes) {
+                    editingRentalNotes = null
                 }
             }
         )
@@ -887,12 +936,14 @@ fun CustomerMainScreen(
     bookingStudio?.let { studio ->
         BookingFormDialog(
             studio = studio,
-            isLoading = txState.isLoading,
+            isSubmitting = txState.isSubmitting,
             serverError = txState.errorMessage,
             onClearError = { transactionViewModel.clearMessages() },
             onDismiss = {
-                transactionViewModel.clearMessages()
-                bookingStudio = null
+                if (!txState.isSubmitting) {
+                    transactionViewModel.clearMessages()
+                    bookingStudio = null
+                }
             },
             onSubmit = { bookingDate, startHour, durationHours ->
                 transactionViewModel.createBooking(studio, bookingDate, startHour, durationHours) {
@@ -919,7 +970,7 @@ fun CustomerMainScreen(
         )
     }
 
-    // Dialog Konfirmasi Hapus Pesanan Pending (REQ-26 & REQ-31)
+    // Dialog Konfirmasi Hapus Pesanan Pending
     deleteTarget?.let { (label, onConfirm) ->
         AlertDialog(
             onDismissRequest = { deleteTarget = null },
@@ -982,22 +1033,24 @@ private fun HomeSummaryCard(label: String, value: String, modifier: Modifier = M
 @Composable
 private fun RentalFormDialog(
     instrument: InstrumentDto,
-    isLoading: Boolean,
+    isSubmitting: Boolean,
     serverError: String?,
     onClearError: () -> Unit,
     onDismiss: () -> Unit,
-    onSubmit: (String, Int) -> Unit
+    onSubmit: (String, Int, String?) -> Unit
 ) {
     val context = LocalContext.current
     val today = remember { TransactionViewModel.getTodayJakarta() }
     var rentalDate by remember { mutableStateOf(today) }
     var durationText by remember { mutableStateOf("1") }
+    var notes by remember { mutableStateOf("") }
     var durationTouched by remember { mutableStateOf(false) }
 
     val durationDays = durationText.toIntOrNull() ?: 0
     val isPastDate = rentalDate < today
     val estimatedTotal = instrument.price_per_day.toLong() * durationDays.coerceAtLeast(0)
     val isTotalOverflow = estimatedTotal > Int.MAX_VALUE.toLong()
+    val isNotesTooLong = notes.length > CUSTOMER_NOTES_MAX_LENGTH
 
     val durationError = when {
         durationText.isBlank() -> "Durasi sewa wajib diisi."
@@ -1006,10 +1059,10 @@ private fun RentalFormDialog(
         else -> null
     }
     val shownDurationError = if (durationTouched) durationError else null
-    val isValid = !isPastDate && durationError == null && !isTotalOverflow && !isLoading
+    val isValid = !isPastDate && durationError == null && !isTotalOverflow && !isNotesTooLong && !isSubmitting
 
     AlertDialog(
-        onDismissRequest = { if (!isLoading) onDismiss() },
+        onDismissRequest = onDismiss,
         title = { Text("Sewa ${instrument.name}") },
         text = {
             Column(
@@ -1055,6 +1108,27 @@ private fun RentalFormDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
 
+                OutlinedTextField(
+                    value = notes,
+                    onValueChange = { input ->
+                        onClearError()
+                        if (input.length <= CUSTOMER_NOTES_MAX_LENGTH) {
+                            notes = input
+                        }
+                    },
+                    label = { Text("Catatan Tambahan (Opsional)") },
+                    minLines = 2,
+                    maxLines = 4,
+                    isError = isNotesTooLong,
+                    supportingText = {
+                        Text(
+                            if (isNotesTooLong) "Maksimal $CUSTOMER_NOTES_MAX_LENGTH karakter."
+                            else "${notes.length}/$CUSTOMER_NOTES_MAX_LENGTH"
+                        )
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+
                 if (isTotalOverflow) {
                     Text(
                         text = "Total harga melebihi batas maksimum transaksi.",
@@ -1083,12 +1157,72 @@ private fun RentalFormDialog(
             }
         },
         confirmButton = {
-            Button(enabled = isValid, onClick = { onSubmit(rentalDate, durationDays) }) {
-                Text(if (isLoading) "Memproses..." else "Konfirmasi Sewa")
+            Button(
+                enabled = isValid,
+                onClick = { onSubmit(rentalDate, durationDays, notes.trim().ifBlank { null }) }
+            ) {
+                Text(if (isSubmitting) "Memproses..." else "Konfirmasi Sewa")
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !isLoading) { Text("Batal") }
+            TextButton(onClick = onDismiss, enabled = !isSubmitting) { Text("Batal") }
+        }
+    )
+}
+
+@Composable
+private fun CustomerRentalNotesDialog(
+    title: String,
+    initialNotes: String,
+    isSubmitting: Boolean,
+    serverError: String?,
+    onClearError: () -> Unit,
+    onDismiss: () -> Unit,
+    onSave: (String?) -> Unit
+) {
+    var notes by remember { mutableStateOf(initialNotes) }
+    val tooLong = notes.length > CUSTOMER_NOTES_MAX_LENGTH
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = notes,
+                    onValueChange = {
+                        onClearError()
+                        if (it.length <= CUSTOMER_NOTES_MAX_LENGTH) {
+                            notes = it
+                        }
+                    },
+                    label = { Text("Catatan Penyewaan (Opsional)") },
+                    minLines = 3,
+                    maxLines = 5,
+                    isError = tooLong,
+                    supportingText = {
+                        Text(
+                            if (tooLong) "Maksimal $CUSTOMER_NOTES_MAX_LENGTH karakter."
+                            else "${notes.length}/$CUSTOMER_NOTES_MAX_LENGTH"
+                        )
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                serverError?.let {
+                    Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = !tooLong && !isSubmitting,
+                onClick = { onSave(notes.trim().ifBlank { null }) }
+            ) {
+                Text(if (isSubmitting) "Menyimpan..." else "Simpan")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !isSubmitting) { Text("Batal") }
         }
     )
 }
@@ -1097,7 +1231,7 @@ private fun RentalFormDialog(
 @Composable
 private fun BookingFormDialog(
     studio: StudioDto,
-    isLoading: Boolean,
+    isSubmitting: Boolean,
     serverError: String?,
     onClearError: () -> Unit,
     onDismiss: () -> Unit,
@@ -1126,10 +1260,10 @@ private fun BookingFormDialog(
     val isPastTodayTime = bookingDate == today && startHour <= currentHour
     val estimatedTotal = studio.price_per_hour.toLong() * durationHours
     val isTotalOverflow = estimatedTotal > Int.MAX_VALUE.toLong()
-    val isValid = !isPastDate && durationHours in 1..maxDuration && !isPastTodayTime && !isTotalOverflow && !isLoading
+    val isValid = !isPastDate && durationHours in 1..maxDuration && !isPastTodayTime && !isTotalOverflow && !isSubmitting
 
     AlertDialog(
-        onDismissRequest = { if (!isLoading) onDismiss() },
+        onDismissRequest = onDismiss,
         title = { Text("Booking ${studio.name}") },
         text = {
             Column(
@@ -1160,14 +1294,16 @@ private fun BookingFormDialog(
                     )
                 }
 
-                ExposedDropdownMenuBox(expanded = startExpanded, onExpandedChange = { startExpanded = !startExpanded }) {
+                ExposedDropdownMenuBox(expanded = startExpanded, onExpandedChange = { if (!isSubmitting) startExpanded = !startExpanded }) {
                     OutlinedTextField(
                         value = String.format(Locale.US, "%02d:00", startHour),
                         onValueChange = {},
                         readOnly = true,
                         label = { Text("Jam Mulai") },
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = startExpanded) },
-                        modifier = Modifier.menuAnchor().fillMaxWidth()
+                        modifier = Modifier
+                            .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
+                            .fillMaxWidth()
                     )
                     ExposedDropdownMenu(expanded = startExpanded, onDismissRequest = { startExpanded = false }) {
                         startOptions.forEach { h ->
@@ -1185,14 +1321,16 @@ private fun BookingFormDialog(
                     }
                 }
 
-                ExposedDropdownMenuBox(expanded = durationExpanded, onExpandedChange = { durationExpanded = !durationExpanded }) {
+                ExposedDropdownMenuBox(expanded = durationExpanded, onExpandedChange = { if (!isSubmitting) durationExpanded = !durationExpanded }) {
                     OutlinedTextField(
                         value = "$durationHours jam",
                         onValueChange = {},
                         readOnly = true,
                         label = { Text("Durasi Booking") },
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = durationExpanded) },
-                        modifier = Modifier.menuAnchor().fillMaxWidth()
+                        modifier = Modifier
+                            .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
+                            .fillMaxWidth()
                     )
                     ExposedDropdownMenu(expanded = durationExpanded, onDismissRequest = { durationExpanded = false }) {
                         durationOptions.forEach { d ->
@@ -1248,11 +1386,11 @@ private fun BookingFormDialog(
         },
         confirmButton = {
             Button(enabled = isValid, onClick = { onSubmit(bookingDate, startHour, durationHours) }) {
-                Text(if (isLoading) "Memproses..." else "Konfirmasi Booking")
+                Text(if (isSubmitting) "Memproses..." else "Konfirmasi Booking")
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !isLoading) { Text("Batal") }
+            TextButton(onClick = onDismiss, enabled = !isSubmitting) { Text("Batal") }
         }
     )
 }

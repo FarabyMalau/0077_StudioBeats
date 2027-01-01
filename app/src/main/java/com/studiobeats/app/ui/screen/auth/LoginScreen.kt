@@ -55,7 +55,8 @@ fun LoginScreen(
 
     val emailError = when {
         email.isBlank() -> "Email wajib diisi."
-        email.trim().length > 100 -> "Email maksimal 100 karakter."
+        email.trim().length > AuthViewModel.MAX_EMAIL_LENGTH ->
+            "Email maksimal ${AuthViewModel.MAX_EMAIL_LENGTH} karakter."
         !Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches() -> "Format email tidak valid."
         else -> null
     }
@@ -98,7 +99,7 @@ fun LoginScreen(
         OutlinedTextField(
             value = email,
             onValueChange = {
-                if (it.length <= 100) {
+                if (it.length <= AuthViewModel.MAX_EMAIL_LENGTH) {
                     email = it
                     emailTouched = true
                     viewModel.clearMessages()

@@ -26,6 +26,8 @@ import com.studiobeats.app.data.model.*
 import com.studiobeats.app.viewmodel.MasterViewModel
 import com.studiobeats.app.viewmodel.TransactionViewModel
 
+private const val RENTAL_NOTES_MAX_LENGTH = 500
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AdminDashboardScreen(
@@ -52,9 +54,13 @@ fun AdminDashboardScreen(
     var editingStudio by remember { mutableStateOf<StudioDto?>(null) }
 
     var editingRentalStatus by remember { mutableStateOf<RentalDto?>(null) }
+    var editingRentalNotes by remember { mutableStateOf<RentalDto?>(null) }
     var editingBookingStatus by remember { mutableStateOf<BookingDto?>(null) }
     var deleteConfirmTarget by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
     var showLogoutDialog by remember { mutableStateOf(false) }
+
+    val anyDialogOpen = showCategoryDialog || showInstrumentDialog || showStudioDialog ||
+            editingRentalStatus != null || editingRentalNotes != null || editingBookingStatus != null
 
     LaunchedEffect(Unit) {
         viewModel.loadAllMasterData()
@@ -68,10 +74,12 @@ fun AdminDashboardScreen(
             viewModel.clearMessages()
         }
     }
-    LaunchedEffect(state.errorMessage) {
-        state.errorMessage?.let {
-            snackbarHostState.showSnackbar(it)
-            viewModel.clearMessages()
+    LaunchedEffect(state.errorMessage, anyDialogOpen) {
+        if (!anyDialogOpen) {
+            state.errorMessage?.let {
+                snackbarHostState.showSnackbar(it)
+                viewModel.clearMessages()
+            }
         }
     }
     LaunchedEffect(txState.successMessage) {
@@ -80,10 +88,12 @@ fun AdminDashboardScreen(
             transactionViewModel.clearMessages()
         }
     }
-    LaunchedEffect(txState.errorMessage) {
-        txState.errorMessage?.let {
-            snackbarHostState.showSnackbar(it)
-            transactionViewModel.clearMessages()
+    LaunchedEffect(txState.errorMessage, anyDialogOpen) {
+        if (!anyDialogOpen) {
+            txState.errorMessage?.let {
+                snackbarHostState.showSnackbar(it)
+                transactionViewModel.clearMessages()
+            }
         }
     }
 
@@ -125,7 +135,7 @@ fun AdminDashboardScreen(
                 .fillMaxSize()
                 .padding(padding)
         ) {
-            ScrollableTabRow(selectedTabIndex = selectedTab, edgePadding = 8.dp) {
+            PrimaryScrollableTabRow(selectedTabIndex = selectedTab, edgePadding = 8.dp) {
                 tabs.forEachIndexed { index, title ->
                     Tab(
                         selected = selectedTab == index,
@@ -135,11 +145,11 @@ fun AdminDashboardScreen(
                             viewModel.clearMessages()
                             transactionViewModel.clearMessages()
                             when (index) {
-                                0 -> viewModel.loadCategories()
-                                1 -> viewModel.loadInstruments()
-                                2 -> viewModel.loadStudios()
-                                3 -> transactionViewModel.loadRentals()
-                                4 -> transactionViewModel.loadBookings()
+                                0 -> viewModel.loadCategories("")
+                                1 -> viewModel.loadInstruments("")
+                                2 -> viewModel.loadStudios("")
+                                3 -> transactionViewModel.loadRentals("")
+                                4 -> transactionViewModel.loadBookings("")
                             }
                         },
                         text = { Text(title) }
@@ -197,7 +207,11 @@ fun AdminDashboardScreen(
                                 MasterItemCard(
                                     title = cat.name,
                                     subtitle = cat.description ?: "Tanpa deskripsi",
-                                    onEdit = { editingCategory = cat; showCategoryDialog = true },
+                                    onEdit = {
+                                        viewModel.clearMessages()
+                                        editingCategory = cat
+                                        showCategoryDialog = true
+                                    },
                                     onDelete = {
                                         deleteConfirmTarget = "kategori '${cat.name}'" to {
                                             viewModel.deleteCategory(cat.id)
@@ -217,7 +231,11 @@ fun AdminDashboardScreen(
                                 MasterItemCard(
                                     title = inst.name,
                                     subtitle = "Kategori: ${inst.category_name ?: "-"} | ${TransactionViewModel.formatRupiah(inst.price_per_day.toLong())}/hari | Stok: ${inst.stock}",
-                                    onEdit = { editingInstrument = inst; showInstrumentDialog = true },
+                                    onEdit = {
+                                        viewModel.clearMessages()
+                                        editingInstrument = inst
+                                        showInstrumentDialog = true
+                                    },
                                     onDelete = {
                                         deleteConfirmTarget = "alat '${inst.name}'" to {
                                             viewModel.deleteInstrument(inst.id)
@@ -237,7 +255,11 @@ fun AdminDashboardScreen(
                                 MasterItemCard(
                                     title = "${studio.name} (${studio.status})",
                                     subtitle = "${TransactionViewModel.formatRupiah(studio.price_per_hour.toLong())}/jam | Fasilitas: ${studio.facilities ?: "-"}",
-                                    onEdit = { editingStudio = studio; showStudioDialog = true },
+                                    onEdit = {
+                                        viewModel.clearMessages()
+                                        editingStudio = studio
+                                        showStudioDialog = true
+                                    },
                                     onDelete = {
                                         deleteConfirmTarget = "studio '${studio.name}'" to {
                                             viewModel.deleteStudio(studio.id)
@@ -257,12 +279,22 @@ fun AdminDashboardScreen(
                                 TransactionAdminCard(
                                     title = rental.instrument_name ?: "Alat #${rental.instrument_id}",
                                     status = rental.status,
-                                    details = listOf(
-                                        "Penyewa: ${rental.customer_name ?: "User #${rental.user_id}"}",
-                                        "Tanggal Mulai: ${rental.rental_date} | Durasi: ${rental.duration_days} hari",
-                                        "Total: ${TransactionViewModel.formatRupiah(rental.total_price)}"
-                                    ),
-                                    onEditStatus = { editingRentalStatus = rental },
+                                    details = buildList {
+                                        add("Penyewa: ${rental.customer_name ?: "User #${rental.user_id}"}")
+                                        add("Tanggal Mulai: ${rental.rental_date} | Durasi: ${rental.duration_days} hari")
+                                        add("Total: ${TransactionViewModel.formatRupiah(rental.total_price)}")
+                                        if (!rental.notes.isNullOrBlank()) {
+                                            add("Catatan: ${rental.notes}")
+                                        }
+                                    },
+                                    onEditNotes = {
+                                        transactionViewModel.clearMessages()
+                                        editingRentalNotes = rental
+                                    },
+                                    onEditStatus = {
+                                        transactionViewModel.clearMessages()
+                                        editingRentalStatus = rental
+                                    },
                                     onDelete = {
                                         deleteConfirmTarget = "transaksi sewa #${rental.id} (${rental.instrument_name ?: "-"})" to {
                                             transactionViewModel.deleteRental(rental.id) {
@@ -289,7 +321,11 @@ fun AdminDashboardScreen(
                                         "Jadwal: ${booking.booking_date} | ${booking.start_time} - ${booking.end_time} (${booking.duration_hours} jam)",
                                         "Total: ${TransactionViewModel.formatRupiah(booking.total_price)}"
                                     ),
-                                    onEditStatus = { editingBookingStatus = booking },
+                                    onEditNotes = null,
+                                    onEditStatus = {
+                                        transactionViewModel.clearMessages()
+                                        editingBookingStatus = booking
+                                    },
                                     onDelete = {
                                         deleteConfirmTarget = "booking #${booking.id} (${booking.studio_name ?: "-"})" to {
                                             transactionViewModel.deleteBooking(booking.id)
@@ -336,16 +372,45 @@ fun AdminDashboardScreen(
         )
     }
 
+    editingRentalNotes?.let { rental ->
+        RentalNotesDialog(
+            title = "Catatan Sewa #${rental.id}",
+            initialNotes = rental.notes.orEmpty(),
+            isSubmitting = txState.isSubmitting,
+            serverError = txState.errorMessage,
+            onClearError = { transactionViewModel.clearMessages() },
+            onDismiss = {
+                if (!txState.isSubmitting) {
+                    transactionViewModel.clearMessages()
+                    editingRentalNotes = null
+                }
+            },
+            onSave = { notes ->
+                transactionViewModel.updateRentalNotes(rental.id, notes) {
+                    editingRentalNotes = null
+                }
+            }
+        )
+    }
+
     editingRentalStatus?.let { rental ->
         StatusUpdateDialog(
             title = "Ubah Status Sewa #${rental.id}",
             currentStatus = rental.status,
-            onDismiss = { editingRentalStatus = null },
+            isSubmitting = txState.isSubmitting,
+            serverError = txState.errorMessage,
+            onClearError = { transactionViewModel.clearMessages() },
+            onDismiss = {
+                if (!txState.isSubmitting) {
+                    transactionViewModel.clearMessages()
+                    editingRentalStatus = null
+                }
+            },
             onSave = { newStatus ->
                 transactionViewModel.updateRentalStatus(rental.id, newStatus) {
+                    editingRentalStatus = null
                     viewModel.loadInstruments()
                 }
-                editingRentalStatus = null
             }
         )
     }
@@ -354,10 +419,19 @@ fun AdminDashboardScreen(
         StatusUpdateDialog(
             title = "Ubah Status Booking #${booking.id}",
             currentStatus = booking.status,
-            onDismiss = { editingBookingStatus = null },
+            isSubmitting = txState.isSubmitting,
+            serverError = txState.errorMessage,
+            onClearError = { transactionViewModel.clearMessages() },
+            onDismiss = {
+                if (!txState.isSubmitting) {
+                    transactionViewModel.clearMessages()
+                    editingBookingStatus = null
+                }
+            },
             onSave = { newStatus ->
-                transactionViewModel.updateBookingStatus(booking.id, newStatus)
-                editingBookingStatus = null
+                transactionViewModel.updateBookingStatus(booking.id, newStatus) {
+                    editingBookingStatus = null
+                }
             }
         )
     }
@@ -366,10 +440,19 @@ fun AdminDashboardScreen(
         CategoryFormDialog(
             initial = editingCategory,
             existingCategories = state.categories,
-            onDismiss = { showCategoryDialog = false },
+            isSubmitting = state.isSubmitting,
+            serverError = state.errorMessage,
+            onClearError = { viewModel.clearMessages() },
+            onDismiss = {
+                if (!state.isSubmitting) {
+                    viewModel.clearMessages()
+                    showCategoryDialog = false
+                }
+            },
             onSave = { name, desc ->
-                viewModel.saveCategory(editingCategory?.id, name, desc)
-                showCategoryDialog = false
+                viewModel.saveCategory(editingCategory?.id, name, desc) {
+                    showCategoryDialog = false
+                }
             }
         )
     }
@@ -378,10 +461,19 @@ fun AdminDashboardScreen(
         InstrumentFormDialog(
             initial = editingInstrument,
             categories = state.categories,
-            onDismiss = { showInstrumentDialog = false },
+            isSubmitting = state.isSubmitting,
+            serverError = state.errorMessage,
+            onClearError = { viewModel.clearMessages() },
+            onDismiss = {
+                if (!state.isSubmitting) {
+                    viewModel.clearMessages()
+                    showInstrumentDialog = false
+                }
+            },
             onSave = { req ->
-                viewModel.saveInstrument(editingInstrument?.id, req)
-                showInstrumentDialog = false
+                viewModel.saveInstrument(editingInstrument?.id, req) {
+                    showInstrumentDialog = false
+                }
             }
         )
     }
@@ -389,10 +481,19 @@ fun AdminDashboardScreen(
     if (showStudioDialog) {
         StudioFormDialog(
             initial = editingStudio,
-            onDismiss = { showStudioDialog = false },
+            isSubmitting = state.isSubmitting,
+            serverError = state.errorMessage,
+            onClearError = { viewModel.clearMessages() },
+            onDismiss = {
+                if (!state.isSubmitting) {
+                    viewModel.clearMessages()
+                    showStudioDialog = false
+                }
+            },
             onSave = { req ->
-                viewModel.saveStudio(editingStudio?.id, req)
-                showStudioDialog = false
+                viewModel.saveStudio(editingStudio?.id, req) {
+                    showStudioDialog = false
+                }
             }
         )
     }
@@ -418,6 +519,7 @@ private fun TransactionAdminCard(
     title: String,
     status: String,
     details: List<String>,
+    onEditNotes: (() -> Unit)?,
     onEditStatus: () -> Unit,
     onDelete: () -> Unit
 ) {
@@ -448,6 +550,13 @@ private fun TransactionAdminCard(
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                if (onEditNotes != null) {
+                    TextButton(onClick = onEditNotes) {
+                        Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Catatan")
+                    }
+                }
                 if (canEditStatus) {
                     TextButton(onClick = onEditStatus) {
                         Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -478,6 +587,63 @@ private fun TransactionAdminCard(
 }
 
 @Composable
+private fun RentalNotesDialog(
+    title: String,
+    initialNotes: String,
+    isSubmitting: Boolean,
+    serverError: String?,
+    onClearError: () -> Unit,
+    onDismiss: () -> Unit,
+    onSave: (String?) -> Unit
+) {
+    var notes by remember { mutableStateOf(initialNotes) }
+    val tooLong = notes.length > RENTAL_NOTES_MAX_LENGTH
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = notes,
+                    onValueChange = {
+                        onClearError()
+                        if (it.length <= RENTAL_NOTES_MAX_LENGTH) {
+                            notes = it
+                        }
+                    },
+                    label = { Text("Catatan Penyewaan (Opsional)") },
+                    minLines = 3,
+                    maxLines = 5,
+                    isError = tooLong,
+                    supportingText = {
+                        Text(
+                            if (tooLong) "Maksimal $RENTAL_NOTES_MAX_LENGTH karakter."
+                            else "${notes.length}/$RENTAL_NOTES_MAX_LENGTH"
+                        )
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                serverError?.let {
+                    Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = !tooLong && !isSubmitting,
+                onClick = { onSave(notes.trim().ifBlank { null }) }
+            ) {
+                Text(if (isSubmitting) "Menyimpan..." else "Simpan")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !isSubmitting) { Text("Batal") }
+        }
+    )
+}
+
+@Composable
 private fun AdminStatusBadge(status: String) {
     val bgColor = when (status) {
         "Pending" -> Color(0xFFD97706)
@@ -502,6 +668,9 @@ private fun AdminStatusBadge(status: String) {
 private fun StatusUpdateDialog(
     title: String,
     currentStatus: String,
+    isSubmitting: Boolean,
+    serverError: String?,
+    onClearError: () -> Unit,
     onDismiss: () -> Unit,
     onSave: (String) -> Unit
 ) {
@@ -530,7 +699,7 @@ private fun StatusUpdateDialog(
                 } else {
                     ExposedDropdownMenuBox(
                         expanded = expanded,
-                        onExpandedChange = { expanded = !expanded }
+                        onExpandedChange = { if (!isSubmitting) expanded = !expanded }
                     ) {
                         OutlinedTextField(
                             value = selectedStatus,
@@ -540,7 +709,9 @@ private fun StatusUpdateDialog(
                             trailingIcon = {
                                 ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded)
                             },
-                            modifier = Modifier.menuAnchor().fillMaxWidth()
+                            modifier = Modifier
+                                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
+                                .fillMaxWidth()
                         )
                         ExposedDropdownMenu(
                             expanded = expanded,
@@ -549,7 +720,11 @@ private fun StatusUpdateDialog(
                             nextOptions.forEach { opt ->
                                 DropdownMenuItem(
                                     text = { Text(opt) },
-                                    onClick = { selectedStatus = opt; expanded = false }
+                                    onClick = {
+                                        onClearError()
+                                        selectedStatus = opt
+                                        expanded = false
+                                    }
                                 )
                             }
                         }
@@ -562,30 +737,34 @@ private fun StatusUpdateDialog(
                         )
                     }
                 }
+                serverError?.let {
+                    Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
             }
         },
         confirmButton = {
             Button(
-                enabled = nextOptions.isNotEmpty() && selectedStatus != currentStatus,
+                enabled = nextOptions.isNotEmpty() && selectedStatus != currentStatus && !isSubmitting,
                 onClick = {
                     if (isFinalStatus) showConfirmFinal = true else onSave(selectedStatus)
                 }
-            ) { Text("Simpan Status") }
+            ) { Text(if (isSubmitting) "Menyimpan..." else "Simpan Status") }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Batal") }
+            TextButton(onClick = onDismiss, enabled = !isSubmitting) { Text("Batal") }
         }
     )
 
     if (showConfirmFinal) {
         AlertDialog(
-            onDismissRequest = { showConfirmFinal = false },
+            onDismissRequest = { if (!isSubmitting) showConfirmFinal = false },
             title = { Text("Konfirmasi Status Akhir") },
             text = {
                 Text("Ubah status transaksi menjadi \"$selectedStatus\"? Setelah disimpan, status tidak dapat diubah lagi.")
             },
             confirmButton = {
                 Button(
+                    enabled = !isSubmitting,
                     onClick = {
                         showConfirmFinal = false
                         onSave(selectedStatus)
@@ -598,7 +777,7 @@ private fun StatusUpdateDialog(
                 ) { Text("Ya, Simpan") }
             },
             dismissButton = {
-                TextButton(onClick = { showConfirmFinal = false }) { Text("Kembali") }
+                TextButton(onClick = { showConfirmFinal = false }, enabled = !isSubmitting) { Text("Kembali") }
             }
         )
     }
@@ -635,6 +814,9 @@ private fun MasterItemCard(
 private fun CategoryFormDialog(
     initial: CategoryDto?,
     existingCategories: List<CategoryDto>,
+    isSubmitting: Boolean,
+    serverError: String?,
+    onClearError: () -> Unit,
     onDismiss: () -> Unit,
     onSave: (String, String?) -> Unit
 ) {
@@ -666,6 +848,7 @@ private fun CategoryFormDialog(
                 OutlinedTextField(
                     value = name,
                     onValueChange = {
+                        onClearError()
                         if (it.length <= MasterViewModel.MAX_NAME_LENGTH) {
                             name = it
                             nameTouched = true
@@ -689,6 +872,7 @@ private fun CategoryFormDialog(
                     items(presetEntries) { (catName, spec) ->
                         SuggestionChip(
                             onClick = {
+                                onClearError()
                                 name = catName.take(MasterViewModel.MAX_NAME_LENGTH)
                                 description = spec.description
                                 nameTouched = true
@@ -700,21 +884,28 @@ private fun CategoryFormDialog(
 
                 OutlinedTextField(
                     value = description,
-                    onValueChange = { description = it },
+                    onValueChange = {
+                        onClearError()
+                        description = it
+                    },
                     label = { Text("Deskripsi Kategori (Opsional)") },
                     minLines = 3,
                     modifier = Modifier.fillMaxWidth()
                 )
+
+                serverError?.let {
+                    Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
             }
         },
         confirmButton = {
             Button(
-                enabled = nameError == null,
+                enabled = nameError == null && !isSubmitting,
                 onClick = { onSave(cleanName, description.trim().ifBlank { null }) }
-            ) { Text("Simpan") }
+            ) { Text(if (isSubmitting) "Menyimpan..." else "Simpan") }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Batal") }
+            TextButton(onClick = onDismiss, enabled = !isSubmitting) { Text("Batal") }
         }
     )
 }
@@ -724,6 +915,9 @@ private fun CategoryFormDialog(
 private fun InstrumentFormDialog(
     initial: InstrumentDto?,
     categories: List<CategoryDto>,
+    isSubmitting: Boolean,
+    serverError: String?,
+    onClearError: () -> Unit,
     onDismiss: () -> Unit,
     onSave: (InstrumentRequest) -> Unit
 ) {
@@ -778,7 +972,8 @@ private fun InstrumentFormDialog(
 
     val nameError = when {
         name.isBlank() -> "Nama / merek alat wajib diisi."
-        name.trim().length > 100 -> "Maksimal 100 karakter."
+        name.trim().length > MasterViewModel.MAX_NAME_LENGTH ->
+            "Maksimal ${MasterViewModel.MAX_NAME_LENGTH} karakter."
         else -> null
     }
     val priceError = when {
@@ -797,7 +992,7 @@ private fun InstrumentFormDialog(
     val shownNameError = if (nameTouched) nameError else null
     val shownPriceError = if (priceTouched) priceError else null
     val shownStockError = if (stockTouched) stockError else null
-    val isFormValid = categories.isNotEmpty() && nameError == null && priceError == null && stockError == null
+    val isFormValid = categories.isNotEmpty() && nameError == null && priceError == null && stockError == null && !isSubmitting
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -815,40 +1010,52 @@ private fun InstrumentFormDialog(
                     )
                 }
 
-                ExposedDropdownMenuBox(expanded = catExpanded, onExpandedChange = { catExpanded = !catExpanded }) {
+                ExposedDropdownMenuBox(expanded = catExpanded, onExpandedChange = { if (!isSubmitting) catExpanded = !catExpanded }) {
                     OutlinedTextField(
                         value = selectedCatName,
                         onValueChange = {},
                         readOnly = true,
                         label = { Text("1. Kategori") },
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = catExpanded) },
-                        modifier = Modifier.menuAnchor().fillMaxWidth()
+                        modifier = Modifier
+                            .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
+                            .fillMaxWidth()
                     )
                     ExposedDropdownMenu(expanded = catExpanded, onDismissRequest = { catExpanded = false }) {
                         categories.forEach { cat ->
                             DropdownMenuItem(
                                 text = { Text(cat.name) },
-                                onClick = { selectedCatId = cat.id; catExpanded = false }
+                                onClick = {
+                                    onClearError()
+                                    selectedCatId = cat.id
+                                    catExpanded = false
+                                }
                             )
                         }
                     }
                 }
 
                 if (availableSubTypes.isNotEmpty()) {
-                    ExposedDropdownMenuBox(expanded = typeExpanded, onExpandedChange = { typeExpanded = !typeExpanded }) {
+                    ExposedDropdownMenuBox(expanded = typeExpanded, onExpandedChange = { if (!isSubmitting) typeExpanded = !typeExpanded }) {
                         OutlinedTextField(
                             value = selectedSubType,
                             onValueChange = {},
                             readOnly = true,
                             label = { Text("2. Jenis Alat (Sesuai Kategori)") },
                             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = typeExpanded) },
-                            modifier = Modifier.menuAnchor().fillMaxWidth()
+                            modifier = Modifier
+                                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
+                                .fillMaxWidth()
                         )
                         ExposedDropdownMenu(expanded = typeExpanded, onDismissRequest = { typeExpanded = false }) {
                             availableSubTypes.forEach { sub ->
                                 DropdownMenuItem(
                                     text = { Text(sub.typeName) },
-                                    onClick = { selectedSubType = sub.typeName; typeExpanded = false }
+                                    onClick = {
+                                        onClearError()
+                                        selectedSubType = sub.typeName
+                                        typeExpanded = false
+                                    }
                                 )
                             }
                         }
@@ -864,7 +1071,11 @@ private fun InstrumentFormDialog(
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(recommendedBrands) { brand ->
                             SuggestionChip(
-                                onClick = { name = brand.take(100); nameTouched = true },
+                                onClick = {
+                                    onClearError()
+                                    name = brand.take(MasterViewModel.MAX_NAME_LENGTH)
+                                    nameTouched = true
+                                },
                                 label = { Text(brand, style = MaterialTheme.typography.labelSmall) }
                             )
                         }
@@ -873,11 +1084,17 @@ private fun InstrumentFormDialog(
 
                 OutlinedTextField(
                     value = name,
-                    onValueChange = { if (it.length <= 100) { name = it; nameTouched = true } },
+                    onValueChange = {
+                        onClearError()
+                        if (it.length <= MasterViewModel.MAX_NAME_LENGTH) {
+                            name = it
+                            nameTouched = true
+                        }
+                    },
                     label = { Text("3. Nama / Merek Alat") },
                     isError = shownNameError != null,
                     supportingText = {
-                        Text(shownNameError ?: "${name.length}/100")
+                        Text(shownNameError ?: "${name.length}/${MasterViewModel.MAX_NAME_LENGTH}")
                     },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
@@ -885,6 +1102,7 @@ private fun InstrumentFormDialog(
                 OutlinedTextField(
                     value = price,
                     onValueChange = { input ->
+                        onClearError()
                         price = input.filter { it.isDigit() }.take(10)
                         priceTouched = true
                     },
@@ -898,6 +1116,7 @@ private fun InstrumentFormDialog(
                 OutlinedTextField(
                     value = stock,
                     onValueChange = { input ->
+                        onClearError()
                         stock = input.filter { it.isDigit() }.take(10)
                         stockTouched = true
                     },
@@ -910,10 +1129,17 @@ private fun InstrumentFormDialog(
                 )
                 OutlinedTextField(
                     value = extraNote,
-                    onValueChange = { extraNote = it },
+                    onValueChange = {
+                        onClearError()
+                        extraNote = it
+                    },
                     label = { Text("Kelengkapan / Kondisi (Opsional)") },
                     modifier = Modifier.fillMaxWidth()
                 )
+
+                serverError?.let {
+                    Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
             }
         },
         confirmButton = {
@@ -935,9 +1161,11 @@ private fun InstrumentFormDialog(
                         )
                     )
                 }
-            ) { Text("Simpan") }
+            ) { Text(if (isSubmitting) "Menyimpan..." else "Simpan") }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Batal") } }
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !isSubmitting) { Text("Batal") }
+        }
     )
 }
 
@@ -945,6 +1173,9 @@ private fun InstrumentFormDialog(
 @Composable
 private fun StudioFormDialog(
     initial: StudioDto?,
+    isSubmitting: Boolean,
+    serverError: String?,
+    onClearError: () -> Unit,
     onDismiss: () -> Unit,
     onSave: (StudioRequest) -> Unit
 ) {
@@ -962,7 +1193,8 @@ private fun StudioFormDialog(
     val priceLong = price.toLongOrNull()
     val nameError = when {
         name.isBlank() -> "Nama studio wajib diisi."
-        name.trim().length > 100 -> "Maksimal 100 karakter."
+        name.trim().length > MasterViewModel.MAX_NAME_LENGTH ->
+            "Maksimal ${MasterViewModel.MAX_NAME_LENGTH} karakter."
         else -> null
     }
     val priceError = when {
@@ -974,7 +1206,7 @@ private fun StudioFormDialog(
 
     val shownNameError = if (nameTouched) nameError else null
     val shownPriceError = if (priceTouched) priceError else null
-    val isFormValid = nameError == null && priceError == null
+    val isFormValid = nameError == null && priceError == null && !isSubmitting
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -986,11 +1218,17 @@ private fun StudioFormDialog(
             ) {
                 OutlinedTextField(
                     value = name,
-                    onValueChange = { if (it.length <= 100) { name = it; nameTouched = true } },
+                    onValueChange = {
+                        onClearError()
+                        if (it.length <= MasterViewModel.MAX_NAME_LENGTH) {
+                            name = it
+                            nameTouched = true
+                        }
+                    },
                     label = { Text("Nama Studio") },
                     isError = shownNameError != null,
                     supportingText = {
-                        Text(shownNameError ?: "${name.length}/100")
+                        Text(shownNameError ?: "${name.length}/${MasterViewModel.MAX_NAME_LENGTH}")
                     },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
@@ -998,6 +1236,7 @@ private fun StudioFormDialog(
                 OutlinedTextField(
                     value = price,
                     onValueChange = { input ->
+                        onClearError()
                         price = input.filter { it.isDigit() }.take(10)
                         priceTouched = true
                     },
@@ -1010,24 +1249,40 @@ private fun StudioFormDialog(
                 )
                 OutlinedTextField(
                     value = facilities,
-                    onValueChange = { facilities = it },
+                    onValueChange = {
+                        onClearError()
+                        facilities = it
+                    },
                     label = { Text("Fasilitas Ruangan") },
                     modifier = Modifier.fillMaxWidth()
                 )
-                ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = !expanded }) {
+                ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { if (!isSubmitting) expanded = !expanded }) {
                     OutlinedTextField(
                         value = status,
                         onValueChange = {},
                         readOnly = true,
                         label = { Text("Status") },
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-                        modifier = Modifier.menuAnchor().fillMaxWidth()
+                        modifier = Modifier
+                            .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
+                            .fillMaxWidth()
                     )
                     ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                         statusOptions.forEach { opt ->
-                            DropdownMenuItem(text = { Text(opt) }, onClick = { status = opt; expanded = false })
+                            DropdownMenuItem(
+                                text = { Text(opt) },
+                                onClick = {
+                                    onClearError()
+                                    status = opt
+                                    expanded = false
+                                }
+                            )
                         }
                     }
+                }
+
+                serverError?.let {
+                    Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 }
             }
         },
@@ -1044,8 +1299,10 @@ private fun StudioFormDialog(
                         )
                     )
                 }
-            ) { Text("Simpan") }
+            ) { Text(if (isSubmitting) "Menyimpan..." else "Simpan") }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Batal") } }
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !isSubmitting) { Text("Batal") }
+        }
     )
 }

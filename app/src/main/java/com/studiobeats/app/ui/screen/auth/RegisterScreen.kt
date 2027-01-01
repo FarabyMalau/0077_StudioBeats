@@ -41,7 +41,7 @@ import com.studiobeats.app.viewmodel.AuthViewModel
 @Composable
 fun RegisterScreen(
     viewModel: AuthViewModel,
-    onRegisterSuccess: () -> Unit,
+    onRegisterSuccess: suspend (String) -> Unit,
     onNavigateBackToLogin: () -> Unit
 ) {
     var name by remember { mutableStateOf("") }
@@ -57,19 +57,25 @@ fun RegisterScreen(
 
     val nameError = when {
         name.isBlank() -> "Nama lengkap wajib diisi."
-        name.trim().length < 2 -> "Nama minimal 2 karakter."
-        name.trim().length > 100 -> "Nama maksimal 100 karakter."
+        name.trim().length < AuthViewModel.MIN_NAME_LENGTH ->
+            "Nama minimal ${AuthViewModel.MIN_NAME_LENGTH} karakter."
+        name.trim().length > AuthViewModel.MAX_NAME_LENGTH ->
+            "Nama maksimal ${AuthViewModel.MAX_NAME_LENGTH} karakter."
         else -> null
     }
     val emailError = when {
         email.isBlank() -> "Email wajib diisi."
-        email.trim().length > 100 -> "Email maksimal 100 karakter."
+        email.trim().length > AuthViewModel.MAX_EMAIL_LENGTH ->
+            "Email maksimal ${AuthViewModel.MAX_EMAIL_LENGTH} karakter."
         !Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches() -> "Format email tidak valid."
         else -> null
     }
     val passwordError = when {
         password.isBlank() -> "Password wajib diisi."
-        password.length < 6 -> "Password minimal 6 karakter."
+        password.length < AuthViewModel.MIN_PASSWORD_LENGTH ->
+            "Password minimal ${AuthViewModel.MIN_PASSWORD_LENGTH} karakter."
+        password.toByteArray(Charsets.UTF_8).size > AuthViewModel.MAX_PASSWORD_BYTES ->
+            "Password maksimal ${AuthViewModel.MAX_PASSWORD_BYTES} byte."
         else -> null
     }
 
@@ -78,9 +84,10 @@ fun RegisterScreen(
     val shownPasswordError = if (passwordTouched) passwordError else null
 
     LaunchedEffect(state.successMessage) {
-        if (state.successMessage != null) {
+        val msg = state.successMessage
+        if (msg != null) {
             viewModel.clearMessages()
-            onRegisterSuccess()
+            onRegisterSuccess(msg)
         }
     }
 
@@ -103,7 +110,7 @@ fun RegisterScreen(
         OutlinedTextField(
             value = name,
             onValueChange = {
-                if (it.length <= 100) {
+                if (it.length <= AuthViewModel.MAX_NAME_LENGTH) {
                     name = it
                     nameTouched = true
                     viewModel.clearMessages()
@@ -111,7 +118,7 @@ fun RegisterScreen(
             },
             label = { Text("Nama Lengkap") },
             isError = shownNameError != null,
-            supportingText = { Text(shownNameError ?: "${name.length}/100") },
+            supportingText = { Text(shownNameError ?: "${name.length}/${AuthViewModel.MAX_NAME_LENGTH}") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
@@ -121,7 +128,7 @@ fun RegisterScreen(
         OutlinedTextField(
             value = email,
             onValueChange = {
-                if (it.length <= 100) {
+                if (it.length <= AuthViewModel.MAX_EMAIL_LENGTH) {
                     email = it
                     emailTouched = true
                     viewModel.clearMessages()
@@ -144,7 +151,7 @@ fun RegisterScreen(
                 passwordTouched = true
                 viewModel.clearMessages()
             },
-            label = { Text("Password (min. 6 karakter)") },
+            label = { Text("Password (min. ${AuthViewModel.MIN_PASSWORD_LENGTH} karakter)") },
             isError = shownPasswordError != null,
             supportingText = shownPasswordError?.let { msg -> { Text(msg) } },
             singleLine = true,

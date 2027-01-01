@@ -13,11 +13,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -28,6 +30,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
@@ -95,7 +98,7 @@ fun ProfileScreen(
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
                         Icon(
-                            imageVector = Icons.Default.ArrowBack,
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "Kembali"
                         )
                     }
@@ -406,8 +409,10 @@ fun ProfileScreen(
             serverError = state.errorMessage,
             onClearError = { viewModel.clearMessages() },
             onDismiss = {
-                viewModel.clearMessages()
-                showEditDialog = false
+                if (!state.isSubmitting) {
+                    viewModel.clearMessages()
+                    showEditDialog = false
+                }
             },
             onSubmit = { name, email ->
                 viewModel.updateProfile(name, email) { showEditDialog = false }
@@ -421,8 +426,10 @@ fun ProfileScreen(
             serverError = state.errorMessage,
             onClearError = { viewModel.clearMessages() },
             onDismiss = {
-                viewModel.clearMessages()
-                showPasswordDialog = false
+                if (!state.isSubmitting) {
+                    viewModel.clearMessages()
+                    showPasswordDialog = false
+                }
             },
             onSubmit = { oldPass, newPass, confirmPass ->
                 viewModel.changePassword(oldPass, newPass, confirmPass) {
@@ -706,6 +713,10 @@ private fun ChangePasswordDialog(
     var newPassword by remember { mutableStateOf("") }
     var confirmPassword by remember { mutableStateOf("") }
 
+    var showCurrentPass by remember { mutableStateOf(false) }
+    var showNewPass by remember { mutableStateOf(false) }
+    var showConfirmPass by remember { mutableStateOf(false) }
+
     var currentTouched by remember { mutableStateOf(false) }
     var newTouched by remember { mutableStateOf(false) }
     var confirmTouched by remember { mutableStateOf(false) }
@@ -747,7 +758,15 @@ private fun ChangePasswordDialog(
                     isError = shownCurrentErr != null,
                     supportingText = shownCurrentErr?.let { msg -> { Text(msg) } },
                     singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
+                    visualTransformation = if (showCurrentPass) VisualTransformation.None else PasswordVisualTransformation(),
+                    trailingIcon = {
+                        IconButton(onClick = { showCurrentPass = !showCurrentPass }) {
+                            Icon(
+                                imageVector = if (showCurrentPass) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                contentDescription = if (showCurrentPass) "Sembunyikan password" else "Tampilkan password"
+                            )
+                        }
+                    },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -762,7 +781,15 @@ private fun ChangePasswordDialog(
                     isError = shownNewErr != null,
                     supportingText = shownNewErr?.let { msg -> { Text(msg) } },
                     singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
+                    visualTransformation = if (showNewPass) VisualTransformation.None else PasswordVisualTransformation(),
+                    trailingIcon = {
+                        IconButton(onClick = { showNewPass = !showNewPass }) {
+                            Icon(
+                                imageVector = if (showNewPass) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                contentDescription = if (showNewPass) "Sembunyikan password" else "Tampilkan password"
+                            )
+                        }
+                    },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -777,7 +804,15 @@ private fun ChangePasswordDialog(
                     isError = shownConfirmErr != null,
                     supportingText = shownConfirmErr?.let { msg -> { Text(msg) } },
                     singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
+                    visualTransformation = if (showConfirmPass) VisualTransformation.None else PasswordVisualTransformation(),
+                    trailingIcon = {
+                        IconButton(onClick = { showConfirmPass = !showConfirmPass }) {
+                            Icon(
+                                imageVector = if (showConfirmPass) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                contentDescription = if (showConfirmPass) "Sembunyikan password" else "Tampilkan password"
+                            )
+                        }
+                    },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     modifier = Modifier.fillMaxWidth()
                 )

@@ -28,6 +28,7 @@ data class TransactionUiState(
 class TransactionViewModel(private val repository: TransactionRepository) : ViewModel() {
     companion object {
         const val MAX_DURATION_DAYS = 365
+        const val MAX_NOTES_LENGTH = 500
         const val OPEN_HOUR = 8
         const val LAST_START_HOUR = 22
         private val JAKARTA_TZ = TimeZone.getTimeZone("Asia/Jakarta")
@@ -101,9 +102,11 @@ class TransactionViewModel(private val repository: TransactionRepository) : View
         instrument: InstrumentDto,
         rentalDate: String,
         durationDays: Int,
+        notes: String? = null,
         onSuccess: () -> Unit
     ) {
         val estimatedTotal = instrument.price_per_day.toLong() * durationDays.toLong()
+        val cleanNotes = notes?.trim()?.ifBlank { null }
         when {
             instrument.stock < 1 -> {
                 uiState = uiState.copy(errorMessage = "Stok alat musik sedang habis.")
@@ -115,6 +118,10 @@ class TransactionViewModel(private val repository: TransactionRepository) : View
             }
             durationDays !in 1..MAX_DURATION_DAYS -> {
                 uiState = uiState.copy(errorMessage = "Durasi sewa harus antara 1 sampai $MAX_DURATION_DAYS hari.")
+                return
+            }
+            cleanNotes != null && cleanNotes.length > MAX_NOTES_LENGTH -> {
+                uiState = uiState.copy(errorMessage = "Catatan maksimal $MAX_NOTES_LENGTH karakter.")
                 return
             }
             estimatedTotal > Int.MAX_VALUE.toLong() -> {
@@ -129,15 +136,56 @@ class TransactionViewModel(private val repository: TransactionRepository) : View
                 CreateRentalRequest(
                     instrument_id = instrument.id,
                     rental_date = rentalDate,
-                    duration_days = durationDays
+                    duration_days = durationDays,
+                    notes = cleanNotes
                 )
             ).onSuccess { msg ->
-                uiState = uiState.copy(isLoading = false, isSubmitting = false, successMessage = msg)
+                uiState = uiState.copy(
+                    isLoading = false,
+                    isSubmitting = false,
+                    successMessage = msg
+                )
                 loadRentals("")
                 onSuccess()
             }.onFailure { err ->
                 uiState = uiState.copy(isLoading = false, isSubmitting = false, errorMessage = err.message)
             }
+        }
+    }
+
+    fun updateRentalNotes(rentalId: Int, notes: String?, onDone: () -> Unit = {}) {
+        if (uiState.isSubmitting) return
+
+        val cleanNotes = notes?.trim()?.ifBlank { null }
+        if (cleanNotes != null && cleanNotes.length > MAX_NOTES_LENGTH) {
+            uiState = uiState.copy(errorMessage = "Catatan maksimal $MAX_NOTES_LENGTH karakter.")
+            return
+        }
+
+        val rental = uiState.rentals.firstOrNull { it.id == rentalId }
+        if (rental == null) {
+            uiState = uiState.copy(errorMessage = "Data penyewaan tidak ditemukan. Muat ulang riwayat.")
+            return
+        }
+        if (rental.status != "Pending") {
+            uiState = uiState.copy(errorMessage = "Catatan hanya dapat diubah selama status penyewaan Pending.")
+            return
+        }
+
+        viewModelScope.launch {
+            uiState = uiState.copy(isSubmitting = true, errorMessage = null, successMessage = null)
+            repository.updateRentalNotes(rentalId, cleanNotes)
+                .onSuccess { message ->
+                    uiState = uiState.copy(isSubmitting = false, successMessage = message)
+                    loadRentals(lastRentalSearch)
+                    onDone()
+                }
+                .onFailure { error ->
+                    uiState = uiState.copy(
+                        isSubmitting = false,
+                        errorMessage = error.message ?: "Gagal memperbarui catatan penyewaan."
+                    )
+                }
         }
     }
 
