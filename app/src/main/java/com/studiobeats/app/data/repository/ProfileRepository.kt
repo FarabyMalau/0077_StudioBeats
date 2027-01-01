@@ -5,19 +5,13 @@ import com.studiobeats.app.data.model.*
 import com.studiobeats.app.data.remote.ApiService
 import com.studiobeats.app.data.remote.NetworkErrorParser
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.flow.firstOrNull
 
 class ProfileRepository(
     private val apiService: ApiService,
     private val tokenManager: TokenManager
 ) {
-    private suspend fun getBearerToken(): String {
-        val token = tokenManager.accessToken.firstOrNull() ?: ""
-        return "Bearer $token"
-    }
-
     suspend fun getProfile(): Result<ProfileData> = safeCall {
-        val res = apiService.getProfile(getBearerToken())
+        val res = apiService.getProfile()
         val body = res.body()
         if (res.isSuccessful && body?.success == true && body.data != null) {
             tokenManager.updateUserInfo(body.data.user.name, body.data.user.email)
@@ -31,7 +25,6 @@ class ProfileRepository(
 
     suspend fun updateProfile(name: String, email: String): Result<Pair<String, UserDto>> = safeCall {
         val res = apiService.updateProfile(
-            getBearerToken(),
             UpdateProfileRequest(name = name.trim(), email = email.trim().lowercase())
         )
         val body = res.body()
@@ -51,7 +44,6 @@ class ProfileRepository(
 
     suspend fun changePassword(currentPassword: String, newPassword: String): Result<String> = safeCall {
         val res = apiService.changePassword(
-            getBearerToken(),
             ChangePasswordRequest(
                 currentPassword = currentPassword,
                 newPassword = newPassword

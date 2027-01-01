@@ -4,7 +4,8 @@ import com.studiobeats.app.data.local.TokenManager
 import com.studiobeats.app.data.model.LoginRequest
 import com.studiobeats.app.data.model.RegisterRequest
 import com.studiobeats.app.data.remote.ApiService
-import org.json.JSONObject
+import com.studiobeats.app.data.remote.NetworkErrorParser
+import kotlinx.coroutines.CancellationException
 
 class AuthRepository(
     private val apiService: ApiService,
@@ -12,21 +13,29 @@ class AuthRepository(
 ) {
     suspend fun register(name: String, email: String, password: String): Result<String> {
         return try {
-            val response = apiService.register(RegisterRequest(name, email, password))
+            val cleanName = name.trim()
+            val cleanEmail = email.trim().lowercase()
+            val response = apiService.register(RegisterRequest(cleanName, cleanEmail, password))
             if (response.isSuccessful && response.body()?.success == true) {
                 Result.success(response.body()?.message ?: "Registrasi berhasil")
             } else {
-                val errMsg = parseErrorMessage(response.errorBody()?.string())
+                val errMsg = NetworkErrorParser.parseHttpError(
+                    response.code(),
+                    response.errorBody()?.string()
+                )
                 Result.failure(Exception(errMsg))
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            Result.failure(Exception("Gagal terhubung ke server: ${e.localizedMessage}"))
+            Result.failure(Exception(NetworkErrorParser.parseException(e)))
         }
     }
 
     suspend fun login(email: String, password: String): Result<String> {
         return try {
-            val response = apiService.login(LoginRequest(email, password))
+            val cleanEmail = email.trim().lowercase()
+            val response = apiService.login(LoginRequest(cleanEmail, password))
             val body = response.body()
             if (response.isSuccessful && body?.success == true && body.data != null) {
                 val data = body.data
@@ -40,24 +49,20 @@ class AuthRepository(
                 )
                 Result.success(data.user.role)
             } else {
-                val errMsg = parseErrorMessage(response.errorBody()?.string())
+                val errMsg = NetworkErrorParser.parseHttpError(
+                    response.code(),
+                    response.errorBody()?.string()
+                )
                 Result.failure(Exception(errMsg))
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            Result.failure(Exception("Gagal terhubung ke server: ${e.localizedMessage}"))
+            Result.failure(Exception(NetworkErrorParser.parseException(e)))
         }
     }
 
     suspend fun logout() {
         tokenManager.clearSession()
-    }
-
-    private fun parseErrorMessage(errorBody: String?): String {
-        return try {
-            if (errorBody.isNullOrEmpty()) "Terjadi kesalahan"
-            else JSONObject(errorBody).optString("message", "Terjadi kesalahan")
-        } catch (_: Exception) {
-            "Terjadi kesalahan pada respons server"
-        }
     }
 }
