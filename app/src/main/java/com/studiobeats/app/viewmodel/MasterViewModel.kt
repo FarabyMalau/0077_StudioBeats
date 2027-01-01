@@ -8,6 +8,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.studiobeats.app.data.model.*
 import com.studiobeats.app.data.repository.MasterRepository
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 data class InstrumentSubTypeSpec(
@@ -22,6 +23,7 @@ data class CategorySpec(
 
 data class MasterUiState(
     val isLoading: Boolean = false,
+    val isSubmitting: Boolean = false,
     val categories: List<CategoryDto> = emptyList(),
     val instruments: List<InstrumentDto> = emptyList(),
     val studios: List<StudioDto> = emptyList(),
@@ -32,6 +34,7 @@ data class MasterUiState(
 class MasterViewModel(private val repository: MasterRepository) : ViewModel() {
     companion object {
         const val MAX_NAME_LENGTH = 100
+        const val MAX_SEARCH_LENGTH = 100
 
         // Saran preset cepat untuk Admin (bukan pembatas; Admin tetap bebas menambah kategori lain)
         val CATEGORY_SPECS: Map<String, CategorySpec> = linkedMapOf(
@@ -131,27 +134,50 @@ class MasterViewModel(private val repository: MasterRepository) : ViewModel() {
     var uiState by mutableStateOf(MasterUiState())
         private set
 
+    private var categoryJob: Job? = null
+    private var instrumentJob: Job? = null
+    private var studioJob: Job? = null
+
+    private var lastCategorySearch: String = ""
+    private var lastInstrumentSearch: String = ""
+    private var lastStudioSearch: String = ""
+
     fun clearMessages() {
         uiState = uiState.copy(errorMessage = null, successMessage = null)
     }
 
+    fun clearAll() {
+        categoryJob?.cancel()
+        instrumentJob?.cancel()
+        studioJob?.cancel()
+        lastCategorySearch = ""
+        lastInstrumentSearch = ""
+        lastStudioSearch = ""
+        uiState = MasterUiState()
+    }
+
     fun loadAllMasterData() {
-        loadCategories()
-        loadInstruments()
-        loadStudios()
+        loadCategories(lastCategorySearch)
+        loadInstruments(lastInstrumentSearch)
+        loadStudios(lastStudioSearch)
     }
 
     // --- Categories ---
-    fun loadCategories(search: String = "") {
-        viewModelScope.launch {
+    fun loadCategories(search: String = lastCategorySearch) {
+        val cleanSearch = search.trim().take(MAX_SEARCH_LENGTH)
+        lastCategorySearch = cleanSearch
+        categoryJob?.cancel()
+        categoryJob = viewModelScope.launch {
             uiState = uiState.copy(isLoading = true)
-            repository.getCategories(search)
+            repository.getCategories(cleanSearch)
                 .onSuccess { uiState = uiState.copy(isLoading = false, categories = it) }
-                .onFailure { uiState = uiState.copy(isLoading = false, errorMessage = it.message) }
+                .onFailure { err -> uiState = uiState.copy(isLoading = false, errorMessage = err.message) }
         }
     }
 
-    fun saveCategory(id: Int?, name: String, description: String?) {
+    fun saveCategory(id: Int?, name: String, description: String?, onSuccess: (() -> Unit)? = null) {
+        if (uiState.isSubmitting) return
+
         val cleanName = name.trim()
         val cleanDescription = description?.trim()?.ifBlank { null }
 
@@ -168,44 +194,51 @@ class MasterViewModel(private val repository: MasterRepository) : ViewModel() {
         }
 
         viewModelScope.launch {
-            uiState = uiState.copy(isLoading = true, errorMessage = null)
+            uiState = uiState.copy(isSubmitting = true, errorMessage = null)
             val result = if (id == null) repository.createCategory(cleanName, cleanDescription)
             else repository.updateCategory(id, cleanName, cleanDescription)
 
             result.onSuccess { msg ->
-                uiState = uiState.copy(isLoading = false, successMessage = msg)
-                loadCategories()
+                uiState = uiState.copy(isSubmitting = false, successMessage = msg)
+                onSuccess?.invoke()
+                loadCategories(lastCategorySearch)
             }.onFailure { err ->
-                uiState = uiState.copy(isLoading = false, errorMessage = err.message)
+                uiState = uiState.copy(isSubmitting = false, errorMessage = err.message)
             }
         }
     }
 
     fun deleteCategory(id: Int) {
+        if (uiState.isSubmitting) return
         viewModelScope.launch {
-            uiState = uiState.copy(isLoading = true, errorMessage = null)
+            uiState = uiState.copy(isSubmitting = true, errorMessage = null)
             repository.deleteCategory(id)
                 .onSuccess { msg ->
-                    uiState = uiState.copy(isLoading = false, successMessage = msg)
-                    loadCategories()
+                    uiState = uiState.copy(isSubmitting = false, successMessage = msg)
+                    loadCategories(lastCategorySearch)
                 }
                 .onFailure { err ->
-                    uiState = uiState.copy(isLoading = false, errorMessage = err.message)
+                    uiState = uiState.copy(isSubmitting = false, errorMessage = err.message)
                 }
         }
     }
 
     // --- Instruments ---
-    fun loadInstruments(search: String = "") {
-        viewModelScope.launch {
+    fun loadInstruments(search: String = lastInstrumentSearch) {
+        val cleanSearch = search.trim().take(MAX_SEARCH_LENGTH)
+        lastInstrumentSearch = cleanSearch
+        instrumentJob?.cancel()
+        instrumentJob = viewModelScope.launch {
             uiState = uiState.copy(isLoading = true)
-            repository.getInstruments(search)
+            repository.getInstruments(cleanSearch)
                 .onSuccess { uiState = uiState.copy(isLoading = false, instruments = it) }
-                .onFailure { uiState = uiState.copy(isLoading = false, errorMessage = it.message) }
+                .onFailure { err -> uiState = uiState.copy(isLoading = false, errorMessage = err.message) }
         }
     }
 
-    fun saveInstrument(id: Int?, request: InstrumentRequest) {
+    fun saveInstrument(id: Int?, request: InstrumentRequest, onSuccess: (() -> Unit)? = null) {
+        if (uiState.isSubmitting) return
+
         val cleanName = request.name.trim()
         val cleanDesc = request.description?.trim()?.ifBlank { null }
 
@@ -229,44 +262,51 @@ class MasterViewModel(private val repository: MasterRepository) : ViewModel() {
         val cleanRequest = request.copy(name = cleanName, description = cleanDesc)
 
         viewModelScope.launch {
-            uiState = uiState.copy(isLoading = true, errorMessage = null)
+            uiState = uiState.copy(isSubmitting = true, errorMessage = null)
             val result = if (id == null) repository.createInstrument(cleanRequest)
             else repository.updateInstrument(id, cleanRequest)
 
             result.onSuccess { msg ->
-                uiState = uiState.copy(isLoading = false, successMessage = msg)
-                loadInstruments()
+                uiState = uiState.copy(isSubmitting = false, successMessage = msg)
+                onSuccess?.invoke()
+                loadInstruments(lastInstrumentSearch)
             }.onFailure { err ->
-                uiState = uiState.copy(isLoading = false, errorMessage = err.message)
+                uiState = uiState.copy(isSubmitting = false, errorMessage = err.message)
             }
         }
     }
 
     fun deleteInstrument(id: Int) {
+        if (uiState.isSubmitting) return
         viewModelScope.launch {
-            uiState = uiState.copy(isLoading = true, errorMessage = null)
+            uiState = uiState.copy(isSubmitting = true, errorMessage = null)
             repository.deleteInstrument(id)
                 .onSuccess { msg ->
-                    uiState = uiState.copy(isLoading = false, successMessage = msg)
-                    loadInstruments()
+                    uiState = uiState.copy(isSubmitting = false, successMessage = msg)
+                    loadInstruments(lastInstrumentSearch)
                 }
                 .onFailure { err ->
-                    uiState = uiState.copy(isLoading = false, errorMessage = err.message)
+                    uiState = uiState.copy(isSubmitting = false, errorMessage = err.message)
                 }
         }
     }
 
     // --- Studios ---
-    fun loadStudios(search: String = "") {
-        viewModelScope.launch {
+    fun loadStudios(search: String = lastStudioSearch) {
+        val cleanSearch = search.trim().take(MAX_SEARCH_LENGTH)
+        lastStudioSearch = cleanSearch
+        studioJob?.cancel()
+        studioJob = viewModelScope.launch {
             uiState = uiState.copy(isLoading = true)
-            repository.getStudios(search)
+            repository.getStudios(cleanSearch)
                 .onSuccess { uiState = uiState.copy(isLoading = false, studios = it) }
-                .onFailure { uiState = uiState.copy(isLoading = false, errorMessage = it.message) }
+                .onFailure { err -> uiState = uiState.copy(isLoading = false, errorMessage = err.message) }
         }
     }
 
-    fun saveStudio(id: Int?, request: StudioRequest) {
+    fun saveStudio(id: Int?, request: StudioRequest, onSuccess: (() -> Unit)? = null) {
+        if (uiState.isSubmitting) return
+
         val cleanName = request.name.trim()
         val cleanFacilities = request.facilities?.trim()?.ifBlank { null }
 
@@ -282,29 +322,31 @@ class MasterViewModel(private val repository: MasterRepository) : ViewModel() {
         val cleanRequest = request.copy(name = cleanName, facilities = cleanFacilities)
 
         viewModelScope.launch {
-            uiState = uiState.copy(isLoading = true, errorMessage = null)
+            uiState = uiState.copy(isSubmitting = true, errorMessage = null)
             val result = if (id == null) repository.createStudio(cleanRequest)
             else repository.updateStudio(id, cleanRequest)
 
             result.onSuccess { msg ->
-                uiState = uiState.copy(isLoading = false, successMessage = msg)
-                loadStudios()
+                uiState = uiState.copy(isSubmitting = false, successMessage = msg)
+                onSuccess?.invoke()
+                loadStudios(lastStudioSearch)
             }.onFailure { err ->
-                uiState = uiState.copy(isLoading = false, errorMessage = err.message)
+                uiState = uiState.copy(isSubmitting = false, errorMessage = err.message)
             }
         }
     }
 
     fun deleteStudio(id: Int) {
+        if (uiState.isSubmitting) return
         viewModelScope.launch {
-            uiState = uiState.copy(isLoading = true, errorMessage = null)
+            uiState = uiState.copy(isSubmitting = true, errorMessage = null)
             repository.deleteStudio(id)
                 .onSuccess { msg ->
-                    uiState = uiState.copy(isLoading = false, successMessage = msg)
-                    loadStudios()
+                    uiState = uiState.copy(isSubmitting = false, successMessage = msg)
+                    loadStudios(lastStudioSearch)
                 }
                 .onFailure { err ->
-                    uiState = uiState.copy(isLoading = false, errorMessage = err.message)
+                    uiState = uiState.copy(isSubmitting = false, errorMessage = err.message)
                 }
         }
     }
