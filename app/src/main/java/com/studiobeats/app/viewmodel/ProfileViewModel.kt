@@ -33,10 +33,23 @@ class ProfileViewModel(
     private val photoStorage: ProfilePhotoStorage
 ) : ViewModel() {
 
+    companion object {
+        const val MIN_NAME_LENGTH = 2
+        const val MAX_NAME_LENGTH = 100
+        const val MAX_EMAIL_LENGTH = 100
+        const val MIN_PASSWORD_LENGTH = 6
+        const val MAX_PASSWORD_BYTES = 72
+        private val CONTROL_CHARS_REGEX = Regex("[\\u0000-\\u001F\\u007F\\u200B-\\u200D\\uFEFF]")
+    }
+
     var uiState by mutableStateOf(ProfileUiState())
         private set
 
     private var loadJob: Job? = null
+
+    private fun sanitizeText(value: String): String {
+        return value.replace(CONTROL_CHARS_REGEX, "").trim()
+    }
 
     fun clearMessages() {
         uiState = uiState.copy(errorMessage = null, successMessage = null)
@@ -106,6 +119,11 @@ class ProfileViewModel(
     fun removePhoto() {
         viewModelScope.launch {
             val userId = uiState.profileData?.user?.id ?: tokenManager.userId.firstOrNull() ?: 0
+            if (userId <= 0) {
+                uiState = uiState.copy(errorMessage = "Sesi pengguna belum siap. Muat ulang profil.")
+                return@launch
+            }
+
             uiState = uiState.copy(isSavingPhoto = true, errorMessage = null)
             photoStorage.deleteProfilePhoto(userId)
                 .onSuccess {
@@ -125,12 +143,22 @@ class ProfileViewModel(
     }
 
     fun updateProfile(name: String, email: String, onSuccess: () -> Unit) {
-        val cleanName = name.trim()
-        val cleanEmail = email.trim().lowercase()
+        if (uiState.isSubmitting) return
+
+        val cleanName = sanitizeText(name)
+        val cleanEmail = sanitizeText(email).lowercase()
 
         when {
-            cleanName.length < 2 -> {
-                uiState = uiState.copy(errorMessage = "Nama minimal 2 karakter.")
+            cleanName.length < MIN_NAME_LENGTH -> {
+                uiState = uiState.copy(errorMessage = "Nama minimal $MIN_NAME_LENGTH karakter.")
+                return
+            }
+            cleanName.length > MAX_NAME_LENGTH -> {
+                uiState = uiState.copy(errorMessage = "Nama maksimal $MAX_NAME_LENGTH karakter.")
+                return
+            }
+            cleanEmail.length > MAX_EMAIL_LENGTH -> {
+                uiState = uiState.copy(errorMessage = "Email maksimal $MAX_EMAIL_LENGTH karakter.")
                 return
             }
             cleanEmail.isBlank() || !Patterns.EMAIL_ADDRESS.matcher(cleanEmail).matches() -> {
@@ -164,13 +192,19 @@ class ProfileViewModel(
         confirmPassword: String,
         onSuccess: () -> Unit
     ) {
+        if (uiState.isSubmitting) return
+
         when {
             currentPassword.isBlank() -> {
                 uiState = uiState.copy(errorMessage = "Password lama wajib diisi.")
                 return
             }
-            newPassword.length < 6 -> {
-                uiState = uiState.copy(errorMessage = "Password baru minimal 6 karakter.")
+            newPassword.length < MIN_PASSWORD_LENGTH -> {
+                uiState = uiState.copy(errorMessage = "Password baru minimal $MIN_PASSWORD_LENGTH karakter.")
+                return
+            }
+            newPassword.toByteArray(Charsets.UTF_8).size > MAX_PASSWORD_BYTES -> {
+                uiState = uiState.copy(errorMessage = "Password baru maksimal $MAX_PASSWORD_BYTES byte.")
                 return
             }
             newPassword != confirmPassword -> {
@@ -179,6 +213,10 @@ class ProfileViewModel(
             }
             currentPassword == newPassword -> {
                 uiState = uiState.copy(errorMessage = "Password baru tidak boleh sama dengan password lama.")
+                return
+            }
+            currentPassword.toByteArray(Charsets.UTF_8).size > MAX_PASSWORD_BYTES -> {
+                uiState = uiState.copy(errorMessage = "Password lama tidak sesuai.")
                 return
             }
         }
